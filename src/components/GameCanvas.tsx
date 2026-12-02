@@ -1,9 +1,9 @@
-import { useState, useEffect, useMemo, memo } from 'react';
+import { useState, useEffect, memo } from 'react';
 import { Position, Target, getTargetCenter, PhantomTarget } from '@/lib/game/coords';
 import { Hint } from '@/lib/game/hints';
 import { GamePhase } from '@/hooks/useGamePhase';
 import { StoredPing } from '@/hooks/usePingSystem';
-import { ArrowRight, Volume2 } from 'lucide-react';
+import { ArrowRight, ArrowUp, Volume2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { isCheatActive } from '@/lib/game/cheats';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -34,6 +34,13 @@ export interface GameCanvasProps {
   replaysUsed?: number;
   canvasRef: React.RefObject<HTMLDivElement>;
   chapter?: number; // Classic mode chapter (undefined for Custom/Tutorial)
+  /**
+   * Phantom chapters: where the real target started, drawn exactly like the
+   * decoys so the player sees N+1 identical circles and must listen.
+   */
+  realTargetDecoy?: Target;
+  /** Phantom Sight boon: decoys render fainter than the real circle. */
+  phantomsDimmed?: boolean;
 }
 
 export const GameCanvas = memo(function GameCanvas({
@@ -56,28 +63,28 @@ export const GameCanvas = memo(function GameCanvas({
   replaysUsed,
   canvasRef,
   chapter,
+  realTargetDecoy,
+  phantomsDimmed = false,
 }: GameCanvasProps) {
   const targetCenter = getTargetCenter(target);
   const [showRevealHint, setShowRevealHint] = useState(false);
   const [ripples, setRipples] = useState<Ripple[]>([]);
   const isMobile = useIsMobile();
 
-  // Add ripple effect when new ping is added
+  // Ripple when a new ping lands
+  const lastPing = pingHistory.length > 0 ? pingHistory[pingHistory.length - 1] : null;
+  const lastPingTimestamp = lastPing?.timestamp;
+  const lastPingX = lastPing?.position.x;
+  const lastPingY = lastPing?.position.y;
   useEffect(() => {
-    if (pingHistory.length > 0) {
-      const lastPing = pingHistory[pingHistory.length - 1];
-      const newRipple: Ripple = { 
-        id: Date.now(), 
-        x: lastPing.position.x, 
-        y: lastPing.position.y 
-      };
-      setRipples(prev => [...prev, newRipple]);
-      
-      setTimeout(() => {
-        setRipples(prev => prev.filter(r => r.id !== newRipple.id));
-      }, 600);
-    }
-  }, [pingHistory.length]);
+    if (lastPingTimestamp === undefined || lastPingX === undefined || lastPingY === undefined) return;
+    const newRipple: Ripple = { id: lastPingTimestamp, x: lastPingX, y: lastPingY };
+    setRipples(prev => [...prev, newRipple]);
+    const timeout = setTimeout(() => {
+      setRipples(prev => prev.filter(r => r.id !== newRipple.id));
+    }, 600);
+    return () => clearTimeout(timeout);
+  }, [lastPingTimestamp, lastPingX, lastPingY]);
 
   // Random blink effect for REVEAL_TARGET cheat (only Chapters 2-3)
   useEffect(() => {
@@ -87,32 +94,39 @@ export const GameCanvas = memo(function GameCanvas({
       return;
     }
 
+    let timeout: ReturnType<typeof setTimeout>;
     const scheduleNextBlink = () => {
-      // Random interval between blinks: 3-8 seconds
-      const randomDelay = 3000 + Math.random() * 5000;
-      
-      const blinkTimeout = setTimeout(() => {
+      // Random interval between blinks: 3-8 seconds, each blink lasts 200ms
+      timeout = setTimeout(() => {
         setShowRevealHint(true);
-        
-        // Hide after a quick blink (200ms)
-        const hideTimeout = setTimeout(() => {
+        timeout = setTimeout(() => {
           setShowRevealHint(false);
-          // Schedule the next blink
           scheduleNextBlink();
         }, 200);
-        
-        return () => clearTimeout(hideTimeout);
-      }, randomDelay);
-      
-      return blinkTimeout;
+      }, 3000 + Math.random() * 5000);
     };
 
-    const timeout = scheduleNextBlink();
-    
-    return () => {
-      if (timeout) clearTimeout(timeout);
-    };
+    scheduleNextBlink();
+    return () => clearTimeout(timeout);
   }, [gameState, chapter]);
+
+  const isPlaying = gameState !== 'summary' && gameState !== 'round-transition';
+
+  // Real target's starting circle + phantoms, shuffled into a stable order
+  const decoyCircles = [
+    ...phantomTargets.map(p => ({ key: p.id, target: p as Target, isPhantom: true })),
+    ...(realTargetDecoy && phantomTargets.length > 0
+      ? [{ key: 'real-decoy', target: realTargetDecoy, isPhantom: false }]
+      : []),
+  ].sort((a, b) => a.target.position.x - b.target.position.x);
+
+  // Direction of the most recent drift (degrees, 0 = right)
+  const lastDriftAngle = targetMoveHistory.length > 0
+    ? (() => {
+        const from = targetMoveHistory[targetMoveHistory.length - 1];
+        return Math.atan2(targetCenter.y - from.y, targetCenter.x - from.x) * 180 / Math.PI;
+      })()
+    : null;
 
   return (
     <div className="relative flex items-center justify-center">
@@ -148,7 +162,14 @@ export const GameCanvas = memo(function GameCanvas({
       >
         {/* Target Movement Indicator */}
         {showTargetMovementIndicator && targetMoveCount > 0 && (
-          <div className="absolute top-2 right-2 text-xs text-muted-foreground bg-muted/80 px-2 py-1 rounded">
+          <div className="absolute top-2 right-2 flex items-center gap-1 text-xs text-muted-foreground bg-muted/80 px-2 py-1 rounded">
+            {lastDriftAngle !== null && (
+              <ArrowUp
+                className="w-3 h-3"
+                aria-label="Last drift direction"
+                style={{ transform: `rotate(${lastDriftAngle + 90}deg)` }}
+              />
+            )}
             Target moved {targetMoveCount}x
           </div>
         )}
@@ -208,25 +229,24 @@ export const GameCanvas = memo(function GameCanvas({
         )}
 
         {/* Phantom Targets - Show during gameplay */}
-        {phantomTargets.length > 0 && gameState !== 'summary' && (
-          <>
-            {phantomTargets.map((phantom) => (
-              <div
-                key={phantom.id}
-                className="absolute rounded-full border-2 border-muted-foreground/20 bg-muted/10 animate-glitch"
-                style={{
-                  left: phantom.position.x,
-                  top: phantom.position.y,
-                  width: phantom.size,
-                  height: phantom.size,
-                }}
-              />
-            ))}
-          </>
-        )}
+        {isPlaying && decoyCircles.map((circle) => (
+          <div
+            key={circle.key}
+            className={cn(
+              "absolute rounded-full border-2 border-muted-foreground/20 bg-muted/10 animate-glitch",
+              circle.isPhantom && phantomsDimmed && "opacity-40"
+            )}
+            style={{
+              left: circle.target.position.x,
+              top: circle.target.position.y,
+              width: circle.target.size,
+              height: circle.target.size,
+            }}
+          />
+        ))}
 
         {/* Phantom Targets - Show with labels in summary */}
-        {phantomTargets.length > 0 && gameState === 'summary' && (
+        {phantomTargets.length > 0 && !isPlaying && (
           <>
             {phantomTargets.map((phantom) => {
               const phantomCenter = getTargetCenter(phantom);

@@ -33,6 +33,22 @@ export interface ChapterConfig {
   boonUnlock?: string;
 }
 
+import { generatePhantomTargets, type GameBounds, type PhantomTarget, type Target } from './coords';
+
+export function chapterHasPhantoms(chapter: ChapterConfig): boolean {
+  return chapter.specialMechanic === 'phantom_targets' || chapter.specialMechanic === 'combined_challenge';
+}
+
+/** Decoy targets for chapters that use them (empty otherwise). */
+export function createPhantomsForChapter(
+  chapter: ChapterConfig,
+  bounds: GameBounds,
+  realTarget: Target
+): PhantomTarget[] {
+  if (!chapterHasPhantoms(chapter)) return [];
+  return generatePhantomTargets(bounds, realTarget, chapter.mechanicDetails?.phantomCount || 2);
+}
+
 export interface LevelConfig {
   chapter: number;
   level: number;
@@ -46,7 +62,8 @@ export const CHAPTERS: ChapterConfig[] = [
     id: 1,
     name: 'First Contact',
     description: '👋 Learn the basics of echolocation',
-    basePings: 5,
+    // Trimmed from 5: click-relative audio gives direction on every ping
+    basePings: 4,
     targetSize: 120,
     theme: {
       primary: 'hsl(217, 91%, 60%)', // Blue
@@ -95,7 +112,8 @@ export const CHAPTERS: ChapterConfig[] = [
     id: 4,
     name: 'Echo Interference',
     description: '👻 Phantom targets appear to confuse you',
-    basePings: 5,
+    // Trimmed from 5: click-relative audio gives direction on every ping
+    basePings: 4,
     targetSize: 100,
     specialMechanic: 'phantom_targets',
     mechanicDetails: {

@@ -280,7 +280,7 @@ export function ClassicStats() {
         </div>
 
         {/* Tabs */}
-        <Tabs defaultValue="combined" onValueChange={(value) => setSelectedDifficulty(value as any)}>
+        <Tabs defaultValue="combined" onValueChange={(value) => setSelectedDifficulty(value as 'normal' | 'challenge' | 'combined')}>
           <TabsList className="grid w-full max-w-md mx-auto grid-cols-3">
             <TabsTrigger 
               value="normal" 

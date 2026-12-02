@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Play, Save, Trash2, Lightbulb, Download, Upload, Share2, BarChart3, Target, Zap, Infinity, Gamepad2, MapPin, Volume2, Settings, PlayCircle, RotateCcw, X } from 'lucide-react';
+import { ArrowLeft, Play, Save, Trash2, Lightbulb, Download, Upload, Share2, BarChart3, Target, Zap, Infinity as InfinityIcon, Gamepad2, MapPin, Volume2, Settings, PlayCircle, RotateCcw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
@@ -647,7 +647,7 @@ export function CustomMode() {
                   size="sm"
                   className="col-span-1"
                 >
-                  <Infinity className="w-4 h-4 mr-1" />
+                  <InfinityIcon className="w-4 h-4 mr-1" />
                   Cozy
                 </Button>
               </div>

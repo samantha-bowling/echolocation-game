@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type CSSProperties } from 'react';
 import { Lock, CheckCircle2, Play, RotateCcw, Shield, Zap } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
@@ -153,9 +153,8 @@ export const ChapterCard = memo(function ChapterCard({
               value={progress}
               className="h-2"
               style={{
-                // @ts-ignore
                 '--progress-background': chapter.theme.primary,
-              }}
+              } as CSSProperties}
             />
           </div>
         )}
@@ -171,7 +170,7 @@ export const ChapterCard = memo(function ChapterCard({
               </div>
               {stats.normal.levelsCompleted > 0 ? (
                 <>
-                  <div className="text-lg font-bold" style={{ color: getRankColor(stats.normal.bestRank).text.replace('text-', 'hsl(var(--') + ')' }}>
+                  <div className={cn("text-lg font-bold", getRankColor(stats.normal.bestRank).text)}>
                     {stats.normal.bestRank}
                   </div>
                   <div className="text-xs text-muted-foreground">
@@ -191,7 +190,7 @@ export const ChapterCard = memo(function ChapterCard({
               </div>
               {stats.challenge.levelsCompleted > 0 ? (
                 <>
-                  <div className="text-lg font-bold" style={{ color: getRankColor(stats.challenge.bestRank).text.replace('text-', 'hsl(var(--') + ')' }}>
+                  <div className={cn("text-lg font-bold", getRankColor(stats.challenge.bestRank).text)}>
                     {stats.challenge.bestRank}
                   </div>
                   <div className="text-xs text-muted-foreground">

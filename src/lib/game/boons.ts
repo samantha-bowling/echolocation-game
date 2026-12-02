@@ -1,4 +1,5 @@
 import { isCheatActive } from './cheats';
+import type { SpecialMechanic } from './chapters';
 
 export interface Boon {
   id: string;
@@ -17,6 +18,8 @@ export interface BoonEffect {
   extraReplays?: number;
   phantomVisibility?: boolean;
   showTrail?: boolean;
+  /** Limit radiusMultiplier to chapters with these mechanics. */
+  radiusMechanics?: SpecialMechanic[];
 }
 
 export type BoonArchetype = 'precision' | 'efficiency' | 'adaptability';
@@ -129,7 +132,7 @@ export const BOONS: Boon[] = [
     description: 'Success radius increased by 30% for shrinking targets',
     unlockChapter: 1,
     icon: 'Sparkles',
-    effect: { radiusMultiplier: 1.3 },
+    effect: { radiusMultiplier: 1.3, radiusMechanics: ['shrinking_target', 'combined_challenge'] },
   },
   {
     id: 'safety_net',
@@ -176,11 +179,7 @@ export function getRandomBoonByArchetype(archetype: BoonArchetype, excludeIds: s
   return available[Math.floor(Math.random() * available.length)];
 }
 
-export function applyBoonEffects(
-  basePings: number,
-  baseReplays: number | undefined,
-  activeBoons: string[]
-): {
+export interface AppliedBoonEffects {
   pings: number;
   replays: number | undefined;
   proximityMultiplier: number;
@@ -188,29 +187,45 @@ export function applyBoonEffects(
   timePenaltyMultiplier: number;
   phantomVisibility: boolean;
   showTrail: boolean;
-} {
-  let pings = basePings;
-  let replays = baseReplays;
-  let proximityMultiplier = 1;
-  let radiusMultiplier = 1;
-  let timePenaltyMultiplier = 1;
-  let phantomVisibility = false;
-  let showTrail = false;
-  
+}
+
+export const NO_BOON_EFFECTS = (pings: number, replays: number | undefined): AppliedBoonEffects => ({
+  pings,
+  replays,
+  proximityMultiplier: 1,
+  radiusMultiplier: 1,
+  timePenaltyMultiplier: 1,
+  phantomVisibility: false,
+  showTrail: false,
+});
+
+export function applyBoonEffects(
+  basePings: number,
+  baseReplays: number | undefined,
+  activeBoons: string[],
+  mechanic?: SpecialMechanic
+): AppliedBoonEffects {
+  const result = NO_BOON_EFFECTS(basePings, baseReplays);
+
   activeBoons.forEach(boonId => {
     const boon = BOONS.find(b => b.id === boonId);
     if (!boon) return;
-    
-    if (boon.effect.extraPings) pings = Math.max(1, pings + boon.effect.extraPings);
-    if (boon.effect.extraReplays && replays !== undefined && replays !== -1) {
-      replays = Math.max(0, replays + boon.effect.extraReplays);
+    const { effect } = boon;
+
+    if (effect.extraPings) result.pings = Math.max(1, result.pings + effect.extraPings);
+    // -1 means unlimited replays; leave it alone
+    if (effect.extraReplays && result.replays !== -1) {
+      result.replays = Math.max(0, (result.replays ?? 0) + effect.extraReplays);
     }
-    if (boon.effect.proximityMultiplier) proximityMultiplier *= boon.effect.proximityMultiplier;
-    if (boon.effect.radiusMultiplier) radiusMultiplier *= boon.effect.radiusMultiplier;
-    if (boon.effect.timePenaltyMultiplier) timePenaltyMultiplier *= boon.effect.timePenaltyMultiplier;
-    if (boon.effect.phantomVisibility) phantomVisibility = true;
-    if (boon.effect.showTrail) showTrail = true;
+    if (effect.proximityMultiplier) result.proximityMultiplier *= effect.proximityMultiplier;
+    if (effect.radiusMultiplier) {
+      const applies = !effect.radiusMechanics || (mechanic !== undefined && effect.radiusMechanics.includes(mechanic));
+      if (applies) result.radiusMultiplier *= effect.radiusMultiplier;
+    }
+    if (effect.timePenaltyMultiplier !== undefined) result.timePenaltyMultiplier *= effect.timePenaltyMultiplier;
+    if (effect.phantomVisibility) result.phantomVisibility = true;
+    if (effect.showTrail) result.showTrail = true;
   });
-  
-  return { pings, replays, proximityMultiplier, radiusMultiplier, timePenaltyMultiplier, phantomVisibility, showTrail };
+
+  return result;
 }

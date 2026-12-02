@@ -136,20 +136,34 @@ export async function importFromShareURL(importCode: string): Promise<CustomGame
  * @param data The export data to validate
  * @returns True if valid, false otherwise
  */
-function validateExportData(data: any): data is ExportData {
-  if (!data || typeof data !== 'object') return false;
-  if (typeof data.version !== 'number') return false;
-  if (typeof data.exportedAt !== 'number') return false;
-  if (!data.session || typeof data.session !== 'object') return false;
-  
-  // Validate required session fields
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function validateExportData(data: unknown): data is ExportData {
+  if (!isRecord(data)) return false;
+  if (!isFiniteNumber(data.version)) return false;
+  if (!isFiniteNumber(data.exportedAt)) return false;
+  if (!isRecord(data.session)) return false;
+
+  // Validate required session fields (imports come from files/links, so check shapes)
   const session = data.session;
-  if (!session.config) return false;
-  if (typeof session.gameState !== 'string') return false;
-  if (typeof session.currentRound !== 'number') return false;
+  if (!isRecord(session.config)) return false;
+  if (!['playing', 'round-transition', 'summary'].includes(session.gameState as string)) return false;
+  if (!isFiniteNumber(session.currentRound)) return false;
   if (!Array.isArray(session.roundScores)) return false;
-  if (!session.target) return false;
-  
+  if (session.pingHistory !== undefined && !Array.isArray(session.pingHistory)) return false;
+
+  const target = session.target;
+  if (!isRecord(target) || !isRecord(target.position)) return false;
+  if (!isFiniteNumber(target.size) || !isFiniteNumber(target.position.x) || !isFiniteNumber(target.position.y)) {
+    return false;
+  }
+
   return true;
 }
 

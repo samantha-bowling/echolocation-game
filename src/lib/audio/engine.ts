@@ -60,6 +60,11 @@ export const AUDIO_THEMES: AudioTheme[] = [
   },
 ];
 
+/** Half-width of the audio "stage" in panner units. */
+const SPATIAL_RANGE = 10;
+/** How far in front of the listener sources sit. */
+const SOURCE_DEPTH = 2;
+
 export class AudioEngine {
   private context: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -69,38 +74,75 @@ export class AudioEngine {
   private canvasHeight: number = 1000;
   private noiseBufferCache: Map<string, AudioBuffer> = new Map();
 
-  initialize(canvasWidth: number = 1000, canvasHeight: number = 1000) {
-    if (this.context) return;
+  initialize(canvasWidth: number = this.canvasWidth, canvasHeight: number = this.canvasHeight) {
+    // Store canvas dimensions even when the context already exists
+    this.canvasWidth = canvasWidth;
+    this.canvasHeight = canvasHeight;
+
+    if (this.context) {
+      this.resume();
+      return;
+    }
     
-    this.context = new (window.AudioContext || (window as any).webkitAudioContext)();
+    this.context = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
     this.masterGain = this.context.createGain();
     this.masterGain.connect(this.context.destination);
     this.masterGain.gain.value = this.volume;
     
-    // Store canvas dimensions for 3D coordinate mapping
-    this.canvasWidth = canvasWidth;
-    this.canvasHeight = canvasHeight;
-    
-    // Set up listener position (user's "ears" in 3D space)
-    if (this.context.listener.positionX) {
-      // Modern API
-      this.context.listener.positionX.value = 0;
-      this.context.listener.positionY.value = 0;
-      this.context.listener.positionZ.value = 0;
-      this.context.listener.forwardX.value = 0;
-      this.context.listener.forwardY.value = 0;
-      this.context.listener.forwardZ.value = -1;  // Looking into the screen
-      this.context.listener.upX.value = 0;
-      this.context.listener.upY.value = 1;
-      this.context.listener.upZ.value = 0;
+    // Listener ("ears") sits at the origin, facing into the screen.
+    // Each ping places the sound relative to this listener (see playPing).
+    const listener = this.context.listener;
+    if (listener.positionX) {
+      listener.positionX.value = 0;
+      listener.positionY.value = 0;
+      listener.positionZ.value = 0;
+      listener.forwardX.value = 0;
+      listener.forwardY.value = 0;
+      listener.forwardZ.value = -1;
+      listener.upX.value = 0;
+      listener.upY.value = 1;
+      listener.upZ.value = 0;
     } else {
-      // Fallback for older browsers
-      this.context.listener.setPosition(0, 0, 0);
-      this.context.listener.setOrientation(0, 0, -1, 0, 1, 0);
+      listener.setPosition(0, 0, 0);
+      listener.setOrientation(0, 0, -1, 0, 1, 0);
     }
     
     // Pre-generate common noise buffers for performance
     this.preGenerateNoiseBuffers();
+  }
+
+  /**
+   * Make sure a context exists and is running.
+   * Browsers create AudioContexts "suspended" until a user gesture; calling
+   * resume() from inside the click that triggers a ping unlocks audio on
+   * page refreshes and deep links (e.g. loading /classic directly).
+   */
+  private ensureRunning(): boolean {
+    if (!this.context || !this.masterGain) {
+      this.initialize();
+    }
+    if (!this.context || !this.masterGain) return false;
+    this.resume();
+    return true;
+  }
+
+  private resume() {
+    if (this.context && this.context.state === 'suspended') {
+      this.context.resume().catch(() => {
+        /* resume can reject outside a user gesture; the next ping retries */
+      });
+    }
+  }
+
+  /**
+   * Pause audio processing without tearing down the context.
+   * Game screens call this on unmount instead of closing the context, so
+   * navigating between screens doesn't create a new AudioContext each time.
+   */
+  suspend() {
+    if (this.context && this.context.state === 'running') {
+      this.context.suspend().catch(() => {});
+    }
   }
 
   /**
@@ -180,29 +222,62 @@ export class AudioEngine {
   }
 
   /**
-   * Update canvas dimensions without re-initializing audio context
-   * Use this when arena size changes to avoid expensive re-initialization
+   * Update canvas dimensions without re-initializing the audio context
    */
   updateDimensions(canvasWidth: number, canvasHeight: number) {
     this.canvasWidth = canvasWidth;
     this.canvasHeight = canvasHeight;
-    
-    // Update listener position if context exists
-    if (this.context?.listener) {
-      if (this.context.listener.positionX) {
-        // Modern API - listener stays at origin, just update stored dimensions
-        this.context.listener.positionX.value = 0;
-        this.context.listener.positionY.value = 0;
-        this.context.listener.positionZ.value = 0;
-      } else {
-        // Fallback for older browsers
-        this.context.listener.setPosition(0, 0, 0);
-      }
-    }
   }
 
   /**
-   * Play ping sound with true binaural 3D audio (HRTF)
+   * Map a ping to a 3D position relative to the listener.
+   *
+   * The listener stands where the player clicked. The sound comes from the
+   * direction of the target as heard from that spot, so every ping carries
+   * both direction (stereo/HRTF) and distance (loudness, depth, pitch), and
+   * pinging from different spots lets the player triangulate.
+   */
+  static getRelativeSourcePosition(
+    userPosition: Position,
+    targetPosition: Position,
+    maxDistance: number
+  ): { x: number; y: number; z: number } {
+    const scale = SPATIAL_RANGE / Math.max(1, maxDistance);
+    return {
+      x: (targetPosition.x - userPosition.x) * scale,
+      // Screen Y grows downward; audio Y grows upward
+      y: -(targetPosition.y - userPosition.y) * scale,
+      // Keep sources slightly in front of the listener for a stable HRTF image
+      z: -SOURCE_DEPTH,
+    };
+  }
+
+  private createSpatialPanner(position: { x: number; y: number; z: number }): PannerNode {
+    const panner = this.context!.createPanner();
+    panner.panningModel = 'HRTF';
+    // Loudness is controlled explicitly from game distance (see playPing),
+    // so the panner only handles direction and doesn't double-attenuate.
+    panner.distanceModel = 'linear';
+    panner.rolloffFactor = 0;
+    panner.refDistance = 1;
+    panner.maxDistance = 10000;
+    panner.coneInnerAngle = 360;
+    panner.coneOuterAngle = 360;
+    panner.coneOuterGain = 0;
+
+    if (panner.positionX) {
+      panner.positionX.value = position.x;
+      panner.positionY.value = position.y;
+      panner.positionZ.value = position.z;
+    } else {
+      panner.setPosition(position.x, position.y, position.z);
+    }
+    return panner;
+  }
+
+  /**
+   * Play ping sound with binaural 3D audio (HRTF), positioned relative to the
+   * spot the player pinged from.
    */
   playPing(
     userPosition: Position,
@@ -210,113 +285,88 @@ export class AudioEngine {
     maxDistance: number,
     isEcho: boolean = false
   ) {
-    if (!this.context || !this.masterGain) {
-      this.initialize();
-    }
-    
-    if (!this.context || !this.masterGain) return;
+    if (!this.ensureRunning()) return;
+    const ctx = this.context!;
+    const master = this.masterGain!;
+    const theme = this.currentTheme;
 
     const direction = getDirection(userPosition, targetPosition);
-    const normalizedDistance = Math.min(direction.distance / maxDistance, 1);
-    
-    // Map 2D canvas coordinates to 3D space
-    // X: -1 to 1 (left to right) scaled to -10 to 10
-    // Y: -1 to 1 (top to bottom, inverted for audio space) scaled to -5 to 5
-    // Z: Based on distance (0 to -10, closer = towards listener)
-    const targetX = ((targetPosition.x / this.canvasWidth) * 2 - 1) * 10;
-    const targetY = ((targetPosition.y / this.canvasHeight) * -2 + 1) * 5;
-    const targetZ = -normalizedDistance * 10;
-    
-    // Create oscillator
-    const oscillator = this.context.createOscillator();
-    oscillator.type = this.currentTheme.waveform;
-    
-    // Pitch modifier - enhanced for Z-axis depth perception
-    const pitchModifier = 1 - (direction.verticalRatio * 0.1) + (normalizedDistance * 0.05);
-    const baseFreq = this.currentTheme.baseFrequency * pitchModifier;
-    oscillator.frequency.value = baseFreq;
-    
-    // Apply frequency sweep for dolphin theme
-    if (this.currentTheme.frequencySweepMultiplier) {
-      const now = this.context.currentTime;
-      oscillator.frequency.setValueAtTime(baseFreq, now);
-      oscillator.frequency.exponentialRampToValueAtTime(
-        baseFreq * this.currentTheme.frequencySweepMultiplier,
-        now + 0.5
-      );
-    }
-    
-    // Apply detune if theme supports it
-    if (this.currentTheme.detuneAmount) {
-      oscillator.detune.value = this.currentTheme.detuneAmount;
-    }
-    
-    // Create gain for volume based on distance
-    const gainNode = this.context.createGain();
+    const normalizedDistance = Math.min(direction.distance / Math.max(1, maxDistance), 1);
+    const sourcePosition = AudioEngine.getRelativeSourcePosition(userPosition, targetPosition, maxDistance);
+
+    const now = ctx.currentTime;
+    const baseDuration = isEcho ? 0.4 : 0.6;
     const volumeByDistance = Math.max(0.1, 1 - normalizedDistance * 0.7);
-    gainNode.gain.value = volumeByDistance * (isEcho ? 0.3 : 0.6);
-    
-    // Apply tremolo if theme supports it
-    if (this.currentTheme.tremoloEnabled && this.currentTheme.tremoloRate) {
-      const tremolo = this.context.createOscillator();
-      const tremoloGain = this.context.createGain();
-      tremolo.frequency.value = this.currentTheme.tremoloRate;
+    const peakGain = volumeByDistance * (isEcho ? 0.3 : 0.6);
+
+    // Pitch: slightly lower when the target is below, slightly higher when far
+    const pitchModifier = 1 - (direction.verticalRatio * 0.1) + (normalizedDistance * 0.05);
+    const baseFreq = theme.baseFrequency * pitchModifier;
+
+    const oscillator = ctx.createOscillator();
+    oscillator.type = theme.waveform;
+    oscillator.frequency.setValueAtTime(baseFreq, now);
+    if (theme.frequencySweepMultiplier) {
+      oscillator.frequency.exponentialRampToValueAtTime(baseFreq * theme.frequencySweepMultiplier, now + 0.5);
+    }
+    if (theme.detuneAmount) {
+      oscillator.detune.value = theme.detuneAmount;
+    }
+
+    const gainNode = ctx.createGain();
+    gainNode.gain.setValueAtTime(peakGain, now);
+    gainNode.gain.exponentialRampToValueAtTime(Math.min(0.15, peakGain), now + baseDuration * 0.3);
+    gainNode.gain.exponentialRampToValueAtTime(0.01, now + baseDuration);
+
+    // Optional tremolo
+    let tremolo: OscillatorNode | null = null;
+    let tremoloGain: GainNode | null = null;
+    if (theme.tremoloEnabled && theme.tremoloRate) {
+      tremolo = ctx.createOscillator();
+      tremoloGain = ctx.createGain();
+      tremolo.frequency.value = theme.tremoloRate;
       tremoloGain.gain.value = 0.3;
       tremolo.connect(tremoloGain);
       tremoloGain.connect(gainNode.gain);
-      tremolo.start();
-      tremolo.stop(this.context.currentTime + 0.6);
+      tremolo.start(now);
+      tremolo.stop(now + baseDuration);
     }
-    
-    // Create filter if theme supports it
+
+    // Optional lowpass filter with sweep
     let filterNode: BiquadFilterNode | null = null;
-    if (this.currentTheme.filterEnabled && this.currentTheme.filterFrequency) {
-      filterNode = this.context.createBiquadFilter();
+    if (theme.filterEnabled && theme.filterFrequency) {
+      filterNode = ctx.createBiquadFilter();
       filterNode.type = 'lowpass';
-      filterNode.frequency.value = this.currentTheme.filterFrequency;
       filterNode.Q.value = 5;
+      filterNode.frequency.setValueAtTime(theme.filterFrequency, now);
+      if (theme.filterSweep) {
+        filterNode.frequency.exponentialRampToValueAtTime(
+          Math.max(20, theme.filterFrequency - theme.filterSweep),
+          now + baseDuration
+        );
+      }
     }
-    
-    // Create PannerNode for true binaural 3D audio with HRTF
-    const panner = this.context.createPanner();
-    
-    // Configure panner for HRTF binaural audio
-    panner.panningModel = 'HRTF';  // Use Head-Related Transfer Function
-    panner.distanceModel = 'inverse';  // Natural distance falloff
-    panner.refDistance = 1;  // Reference distance for volume
-    panner.maxDistance = 20;  // Maximum audible distance
-    panner.rolloffFactor = 1.5;  // How quickly sound fades with distance
-    panner.coneInnerAngle = 360;  // Omnidirectional sound
-    panner.coneOuterAngle = 360;
-    panner.coneOuterGain = 0;
-    
-    // Set 3D position of the sound source
-    if (panner.positionX) {
-      // Modern API
-      panner.positionX.value = targetX;
-      panner.positionY.value = targetY;
-      panner.positionZ.value = targetZ;
-    } else {
-      // Fallback for older browsers
-      panner.setPosition(targetX, targetY, targetZ);
-    }
-    
-    // Create noise if theme supports it (using cached buffers for performance)
+
+    const panner = this.createSpatialPanner(sourcePosition);
+
+    // Optional noise burst (cached buffers)
     let noiseSource: AudioBufferSourceNode | null = null;
-    if (this.currentTheme.noiseAmount && !isEcho) {
-      const buffer = this.getNoiseBuffer(0.05, this.currentTheme.noiseAmount);
+    let noiseGain: GainNode | null = null;
+    if (theme.noiseAmount && !isEcho) {
+      const buffer = this.getNoiseBuffer(0.05, theme.noiseAmount);
       if (buffer) {
-        noiseSource = this.context.createBufferSource();
+        noiseSource = ctx.createBufferSource();
         noiseSource.buffer = buffer;
-        
-        const noiseGain = this.context.createGain();
+        noiseGain = ctx.createGain();
         noiseGain.gain.value = volumeByDistance * 0.5;
         noiseSource.connect(noiseGain);
         noiseGain.connect(panner);
+        noiseSource.start(now);
+        noiseSource.stop(now + 0.05);
       }
     }
-    
-    // Connect nodes: oscillator → gain → filter (optional) → panner → master
+
+    // oscillator → gain → filter (optional) → panner → master
     oscillator.connect(gainNode);
     if (filterNode) {
       gainNode.connect(filterNode);
@@ -324,89 +374,55 @@ export class AudioEngine {
     } else {
       gainNode.connect(panner);
     }
-    panner.connect(this.masterGain);
-    
-    // Play sound with extended duration and natural decay
-    const now = this.context.currentTime;
-    const baseDuration = isEcho ? 0.4 : 0.6;
-    
-    // Apply filter sweep if theme supports it
-    if (filterNode && this.currentTheme.filterSweep) {
-      filterNode.frequency.setValueAtTime(this.currentTheme.filterFrequency!, now);
-      filterNode.frequency.exponentialRampToValueAtTime(
-        this.currentTheme.filterFrequency! - this.currentTheme.filterSweep,
-        now + baseDuration
-      );
-    }
-    
-    // Multi-stage decay for natural reverb tail
+    panner.connect(master);
+
     oscillator.start(now);
-    if (noiseSource) noiseSource.start(now);
-    gainNode.gain.setValueAtTime(volumeByDistance * (isEcho ? 0.3 : 0.6), now);
-    gainNode.gain.exponentialRampToValueAtTime(0.15, now + baseDuration * 0.3);
-    gainNode.gain.exponentialRampToValueAtTime(0.01, now + baseDuration);
     oscillator.stop(now + baseDuration);
-    if (noiseSource) noiseSource.stop(now + 0.05);
-    
-    // Add echo repetitions for realistic reverberation with true 3D positioning
+
+    oscillator.onended = () => {
+      oscillator.disconnect();
+      gainNode.disconnect();
+      panner.disconnect();
+      filterNode?.disconnect();
+      noiseSource?.disconnect();
+      noiseGain?.disconnect();
+      tremolo?.disconnect();
+      tremoloGain?.disconnect();
+    };
+
+    // Echo tail: same direction, progressively deeper, quieter and lower.
+    // Farther targets get longer gaps between echoes.
     if (!isEcho) {
       const echoCount = 3;
-      const reverbMultiplier = 0.5 + (normalizedDistance * 0.5);
-      const echoDelay = 0.12 * reverbMultiplier;
+      const echoDelay = 0.12 * (0.5 + normalizedDistance * 0.5);
       const echoDecay = 0.6;
-      
+      const echoDuration = baseDuration * 0.6;
+
       for (let i = 1; i <= echoCount; i++) {
-        const echoOsc = this.context.createOscillator();
-        const echoGain = this.context.createGain();
-        const echoPanner = this.context.createPanner();
-        
-        // Configure 3D panner with HRTF for echoes
-        echoPanner.panningModel = 'HRTF';
-        echoPanner.distanceModel = 'inverse';
-        echoPanner.refDistance = 1;
-        echoPanner.maxDistance = 10000;
-        echoPanner.rolloffFactor = 1;
-        echoPanner.coneInnerAngle = 360;
-        echoPanner.coneOuterAngle = 360;
-        echoPanner.coneOuterGain = 0;
-        
-        // Slightly lower pitch for each echo (Doppler-like effect)
-        echoOsc.type = this.currentTheme.waveform;
-        echoOsc.frequency.value = oscillator.frequency.value * (1 - i * 0.02);
-        
-        // Decreasing volume for each echo
+        const echoStart = now + echoDelay * i;
         const echoVolume = volumeByDistance * Math.pow(echoDecay, i) * 0.4;
-        echoGain.gain.value = echoVolume;
-        
-        // Position echoes slightly farther back in 3D space for depth
-        // Each echo is progressively deeper, creating realistic reverb tail
-        const echoDepthOffset = i * 0.3; // Move back in Z-space
-        const echoX = targetX;
-        const echoY = targetY;
-        const echoZ = targetZ + echoDepthOffset;
-        
-        if (echoPanner.positionX) {
-          echoPanner.positionX.value = echoX;
-          echoPanner.positionY.value = echoY;
-          echoPanner.positionZ.value = echoZ;
-        } else {
-          echoPanner.setPosition(echoX, echoY, echoZ);
-        }
-        
-        // Connect echo nodes
+
+        const echoOsc = ctx.createOscillator();
+        echoOsc.type = theme.waveform;
+        echoOsc.frequency.setValueAtTime(baseFreq * (1 - i * 0.02), echoStart);
+
+        const echoGain = ctx.createGain();
+        // Start each echo at full volume at its own start time, then decay.
+        echoGain.gain.setValueAtTime(0, now);
+        echoGain.gain.setValueAtTime(echoVolume, echoStart);
+        echoGain.gain.exponentialRampToValueAtTime(0.001, echoStart + echoDuration);
+
+        const echoPanner = this.createSpatialPanner({
+          ...sourcePosition,
+          z: sourcePosition.z - i * 0.3,
+        });
+
         echoOsc.connect(echoGain);
         echoGain.connect(echoPanner);
-        echoPanner.connect(this.masterGain);
-        
-        // Play echo with delay and decay
-        const echoStart = now + (echoDelay * i);
-        const echoDuration = baseDuration * 0.6;
-        
+        echoPanner.connect(master);
+
         echoOsc.start(echoStart);
-        echoGain.gain.exponentialRampToValueAtTime(0.01, echoStart + echoDuration);
         echoOsc.stop(echoStart + echoDuration);
-        
-        // Cleanup echo nodes after they finish
         echoOsc.onended = () => {
           echoOsc.disconnect();
           echoGain.disconnect();
@@ -414,36 +430,25 @@ export class AudioEngine {
         };
       }
     }
-    
-    // Cleanup main nodes after they finish
-    oscillator.onended = () => {
-      oscillator.disconnect();
-      gainNode.disconnect();
-      panner.disconnect();
-      if (filterNode) filterNode.disconnect();
-      if (noiseSource) noiseSource.disconnect();
-    };
   }
 
   /**
    * Play preview of current theme
    */
   playPreview(themeId?: string) {
-    if (!this.context || !this.masterGain) {
-      this.initialize();
-    }
-    
-    if (!this.context || !this.masterGain) return;
+    if (!this.ensureRunning()) return;
+    const ctx = this.context!;
+    const master = this.masterGain!;
 
     const theme = themeId 
       ? AUDIO_THEMES.find(t => t.id === themeId) || this.currentTheme
       : this.currentTheme;
     
     const baseDuration = 0.8; // Extended from 0.4s
-    const now = this.context.currentTime;
+    const now = ctx.currentTime;
     
     // Create main oscillator
-    const oscillator = this.context.createOscillator();
+    const oscillator = ctx.createOscillator();
     oscillator.type = theme.waveform;
     oscillator.frequency.value = theme.baseFrequency;
     
@@ -461,12 +466,12 @@ export class AudioEngine {
       oscillator.detune.value = theme.detuneAmount;
     }
     
-    const gainNode = this.context.createGain();
+    const gainNode = ctx.createGain();
     
     // Create filter if theme supports it
     let filterNode: BiquadFilterNode | null = null;
     if (theme.filterEnabled && theme.filterFrequency) {
-      filterNode = this.context.createBiquadFilter();
+      filterNode = ctx.createBiquadFilter();
       filterNode.type = 'lowpass';
       filterNode.frequency.value = theme.filterFrequency;
       filterNode.Q.value = 5;
@@ -490,9 +495,9 @@ export class AudioEngine {
     oscillator.connect(gainNode);
     if (filterNode) {
       gainNode.connect(filterNode);
-      filterNode.connect(this.masterGain);
+      filterNode.connect(master);
     } else {
-      gainNode.connect(this.masterGain);
+      gainNode.connect(master);
     }
     
     oscillator.start(now);
@@ -504,8 +509,8 @@ export class AudioEngine {
     const echoDecay = 0.6;
     
     for (let i = 1; i <= echoCount; i++) {
-      const echoOsc = this.context.createOscillator();
-      const echoGain = this.context.createGain();
+      const echoOsc = ctx.createOscillator();
+      const echoGain = ctx.createGain();
       
       echoOsc.type = theme.waveform;
       // Slightly lower pitch for each echo (Doppler effect)
@@ -528,7 +533,7 @@ export class AudioEngine {
       // Echo filter
       let echoFilter: BiquadFilterNode | null = null;
       if (theme.filterEnabled && theme.filterFrequency) {
-        echoFilter = this.context.createBiquadFilter();
+        echoFilter = ctx.createBiquadFilter();
         echoFilter.type = 'lowpass';
         echoFilter.frequency.value = theme.filterFrequency;
         echoFilter.Q.value = 5;
@@ -537,9 +542,9 @@ export class AudioEngine {
       echoOsc.connect(echoGain);
       if (echoFilter) {
         echoGain.connect(echoFilter);
-        echoFilter.connect(this.masterGain);
+        echoFilter.connect(master);
       } else {
-        echoGain.connect(this.masterGain);
+        echoGain.connect(master);
       }
       
       const echoStart = now + (echoDelay * i);
@@ -569,11 +574,13 @@ export class AudioEngine {
    * Play success sound
    */
   playSuccess() {
-    if (!this.context || !this.masterGain) return;
+    if (!this.ensureRunning()) return;
+    const ctx = this.context!;
+    const master = this.masterGain!;
 
-    const now = this.context.currentTime;
-    const oscillator = this.context.createOscillator();
-    const gainNode = this.context.createGain();
+    const now = ctx.currentTime;
+    const oscillator = ctx.createOscillator();
+    const gainNode = ctx.createGain();
     
     oscillator.type = 'sine';
     oscillator.frequency.setValueAtTime(523.25, now); // C5
@@ -583,7 +590,7 @@ export class AudioEngine {
     gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
     
     oscillator.connect(gainNode);
-    gainNode.connect(this.masterGain);
+    gainNode.connect(master);
     
     oscillator.start(now);
     oscillator.stop(now + 0.4);
@@ -598,11 +605,13 @@ export class AudioEngine {
    * Play failure sound
    */
   playFailure() {
-    if (!this.context || !this.masterGain) return;
+    if (!this.ensureRunning()) return;
+    const ctx = this.context!;
+    const master = this.masterGain!;
 
-    const now = this.context.currentTime;
-    const oscillator = this.context.createOscillator();
-    const gainNode = this.context.createGain();
+    const now = ctx.currentTime;
+    const oscillator = ctx.createOscillator();
+    const gainNode = ctx.createGain();
     
     oscillator.type = 'sawtooth';
     oscillator.frequency.setValueAtTime(200, now);
@@ -612,7 +621,7 @@ export class AudioEngine {
     gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
     
     oscillator.connect(gainNode);
-    gainNode.connect(this.masterGain);
+    gainNode.connect(master);
     
     oscillator.start(now);
     oscillator.stop(now + 0.3);

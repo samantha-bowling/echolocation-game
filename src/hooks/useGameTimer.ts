@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
 export interface GameTimerOptions {
   enabled: boolean;
@@ -6,13 +6,15 @@ export interface GameTimerOptions {
   startOnFirstPing?: boolean;
   paused?: boolean;
   onTimeFreeze?: (time: number) => void;
+  /** Resume a round already in progress (seconds already on the clock). */
+  initialElapsedSeconds?: number;
 }
 
-export function useGameTimer({ enabled, gamePhase, startOnFirstPing = false, paused = false, onTimeFreeze }: GameTimerOptions) {
-  const [startTime, setStartTime] = useState(Date.now());
-  const [elapsedTime, setElapsedTime] = useState(0);
+export function useGameTimer({ enabled, gamePhase, startOnFirstPing = false, paused = false, onTimeFreeze, initialElapsedSeconds = 0 }: GameTimerOptions) {
+  const [startTime, setStartTime] = useState(() => Date.now() - initialElapsedSeconds * 1000);
+  const [elapsedTime, setElapsedTime] = useState(initialElapsedSeconds);
   const [finalTime, setFinalTime] = useState<number | null>(null);
-  const [hasStarted, setHasStarted] = useState(!startOnFirstPing);
+  const [hasStarted, setHasStarted] = useState(!startOnFirstPing || initialElapsedSeconds > 0);
   const [pausedAt, setPausedAt] = useState<number | null>(null);
   const [totalPausedTime, setTotalPausedTime] = useState(0);
 
@@ -57,25 +59,25 @@ export function useGameTimer({ enabled, gamePhase, startOnFirstPing = false, pau
     }
   }, [gamePhase, finalTime, elapsedTime, enabled, hasStarted, onTimeFreeze]);
 
-  const resetTimer = () => {
+  const resetTimer = useCallback(() => {
     setStartTime(Date.now());
     setElapsedTime(0);
     setFinalTime(null);
     setHasStarted(!startOnFirstPing);
     setPausedAt(null);
     setTotalPausedTime(0);
-  };
+  }, [startOnFirstPing]);
 
-  const unfreezeTimer = () => {
+  const unfreezeTimer = useCallback(() => {
     setFinalTime(null);
-  };
+  }, []);
 
-  const startTimer = () => {
+  const startTimer = useCallback(() => {
     if (!hasStarted) {
       setStartTime(Date.now());
       setHasStarted(true);
     }
-  };
+  }, [hasStarted]);
 
   return {
     elapsedTime,

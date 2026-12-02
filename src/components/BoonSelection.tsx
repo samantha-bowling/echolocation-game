@@ -4,8 +4,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Boon, getBoonsByArchetype } from '@/lib/game/boons';
 import { Sparkles } from 'lucide-react';
-import * as Icons from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { getBoonIcon } from './boonIcons';
 
 interface BoonSelectionProps {
   precisionBoon: Boon;
@@ -16,7 +16,7 @@ interface BoonSelectionProps {
   chapterName: string;
   showAllBoons?: boolean;
   unlockedBoons?: Boon[];
-  context?: 'chapter-complete' | 'mid-game-swap';
+  context?: 'chapter-complete' | 'mid-game-swap' | 'chapter-start';
   currentActiveBoon?: string;
 }
 
@@ -112,7 +112,7 @@ export function BoonSelection({
                 <ScrollArea className="h-[400px] pr-4">
                   <div className="space-y-3">
                     {archetype.boons.map(boon => {
-                      const Icon = Icons[boon.icon as keyof typeof Icons] as React.FC<any>;
+                      const Icon = getBoonIcon(boon.icon);
                       const isSelected = selectedBoon === boon.id;
                       const isCurrentlyActive = currentActiveBoon === boon.id;
 
@@ -200,7 +200,7 @@ export function BoonSelection({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
             {archetypes.map(archetype => {
               const boon = archetype.boons[0];
-              const Icon = Icons[boon.icon as keyof typeof Icons] as React.FC<any>;
+              const Icon = getBoonIcon(boon.icon);
               const isSelected = selectedBoon === boon.id;
 
               return (

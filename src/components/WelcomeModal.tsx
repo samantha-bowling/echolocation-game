@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { ArrowRight, ArrowLeft, Headphones, GraduationCap, Play, Wand2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -53,6 +53,7 @@ export function WelcomeModal({ open, onOpenChange, onComplete }: WelcomeModalPro
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[500px] p-0 overflow-hidden" hideClose>
+        <DialogTitle className="sr-only">Welcome to echo)))location</DialogTitle>
         {/* Content Area */}
         <div className="flex flex-col p-6 pb-4 min-h-[280px]">
           {currentStep === 0 && (

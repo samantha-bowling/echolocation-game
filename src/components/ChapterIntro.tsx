@@ -29,7 +29,7 @@ export function ChapterIntro({ chapter, onClose }: ChapterIntroProps) {
           title: 'Shrinking Target',
           description: 'The target gets smaller after each ping. Locate it quickly!',
           icon: '🎯',
-          gameplayImpact: `The target starts at ${chapter.targetSize}px and shrinks by 3px after each ping, down to a minimum of ${chapter.mechanicDetails?.shrinkAmount ? chapter.targetSize - (chapter.mechanicDetails.shrinkAmount * 10) : 40}px. By your 4th ping, the target will be significantly smaller, making precise clicks much harder.`,
+          gameplayImpact: `The target starts at ${chapter.targetSize}px and shrinks by ${chapter.mechanicDetails?.shrinkAmount || 3}px after each ping, down to a minimum of ${chapter.mechanicDetails?.minTargetSize || 40}px. By your 4th ping, the target will be significantly smaller, making precise clicks much harder.`,
           strategyTip: 'Use your first 2-3 pings to narrow down the general area with broad triangulation, then make your final pings count when the target is smallest. Speed matters—every ping makes your job harder!',
         };
       case 'moving_target':
@@ -53,7 +53,7 @@ export function ChapterIntro({ chapter, onClose }: ChapterIntroProps) {
           title: 'Ultimate Challenge',
           description: 'All mechanics combined! Shrinking, moving, and phantom targets.',
           icon: '⚡',
-          gameplayImpact: 'The target shrinks by 3px per ping AND moves 30px in a random direction after each ping, AND 2 phantom decoy targets are present. This is the ultimate test: you must track a moving target that is getting smaller while ignoring visual distractions and relying purely on audio feedback.',
+          gameplayImpact: `The target shrinks by ${chapter.mechanicDetails?.shrinkAmount || 3}px per ping AND moves ${chapter.mechanicDetails?.moveDistance || 30}px in a random direction after each ping, AND ${chapter.mechanicDetails?.phantomCount || 2} phantom decoy targets are present. The visible circles only show where the real target started. This is the ultimate test: you must track a moving target that is getting smaller while ignoring visual distractions and relying purely on audio feedback.`,
           strategyTip: 'This requires mastery of all previous strategies. Eliminate phantom targets first by testing each visible circle with audio. Then track the movement of the real target while accounting for its shrinking size. Use every ping efficiently—you have very limited resources for an extremely complex challenge.',
         };
       default:

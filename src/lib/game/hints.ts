@@ -4,10 +4,10 @@ import { calculateDistance } from './distance';
 export interface Hint {
   type: 'directional' | 'proximity' | 'quadrant';
   message: string;
-  visualCue?: {
-    type: 'arrow' | 'glow' | 'grid';
-    data: any;
-  };
+  visualCue?:
+    | { type: 'arrow'; data: { angle: number } }
+    | { type: 'glow'; data: { radius: number; position: Position } }
+    | { type: 'grid'; data: { quadrant: string } };
 }
 
 /**

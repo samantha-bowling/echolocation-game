@@ -26,15 +26,44 @@ export function generateTargetPosition(
   targetSize: number,
   margin: number = 50
 ): Target {
-  const maxX = bounds.width - targetSize - margin;
-  const maxY = bounds.height - targetSize - margin;
+  // Keep the same margin on every side so targets aren't biased toward the
+  // right/bottom edges. Fall back to centering if the arena is too small.
+  const rangeX = Math.max(0, bounds.width - targetSize - margin * 2);
+  const rangeY = Math.max(0, bounds.height - targetSize - margin * 2);
+  const minX = rangeX > 0 ? margin : Math.max(0, (bounds.width - targetSize) / 2);
+  const minY = rangeY > 0 ? margin : Math.max(0, (bounds.height - targetSize) / 2);
   
   return {
     position: {
-      x: margin + Math.random() * maxX,
-      y: margin + Math.random() * maxY,
+      x: minX + Math.random() * rangeX,
+      y: minY + Math.random() * rangeY,
     },
     size: targetSize,
+  };
+}
+
+/**
+ * Move a target a fixed distance in a random direction, staying inside the
+ * same margins used for spawning.
+ */
+export function driftTarget<T extends Target>(
+  target: T,
+  bounds: GameBounds,
+  distance: number,
+  margin: number = 50,
+  random: () => number = Math.random
+): T {
+  const angle = random() * Math.PI * 2;
+  const minX = Math.min(margin, Math.max(0, bounds.width - target.size) / 2);
+  const minY = Math.min(margin, Math.max(0, bounds.height - target.size) / 2);
+  const maxX = Math.max(minX, bounds.width - target.size - minX);
+  const maxY = Math.max(minY, bounds.height - target.size - minY);
+  return {
+    ...target,
+    position: {
+      x: Math.max(minX, Math.min(maxX, target.position.x + Math.cos(angle) * distance)),
+      y: Math.max(minY, Math.min(maxY, target.position.y + Math.sin(angle) * distance)),
+    },
   };
 }
 

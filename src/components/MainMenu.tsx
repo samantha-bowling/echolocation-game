@@ -10,6 +10,9 @@ import { cn } from '@/lib/utils';
 import { useTheme } from 'next-themes';
 
 const WELCOME_SEEN_KEY = 'echo_welcome_seen';
+// Typewriter reveal for the whiskers ASCII art
+const ENABLE_TYPEWRITER = true;
+
 export function MainMenu() {
   const { resolvedTheme } = useTheme();
   const [hasSave, setHasSave] = useState(false);
@@ -95,7 +98,6 @@ export function MainMenu() {
   }, [resolvedTheme]);
 
   // Implement line-by-line animation
-  const ENABLE_TYPEWRITER = true;
   const LINES_PER_FRAME = 3;
   const FRAME_DELAY = 50;
 

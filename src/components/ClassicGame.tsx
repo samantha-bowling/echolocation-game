@@ -2,11 +2,10 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Pause, Lightbulb, BarChart3, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { generateTargetPosition, getTargetCenter, Position, PhantomTarget, generatePhantomTargets } from '@/lib/game/coords';
-import { calculateProximity } from '@/lib/game/distance';
-import { calculateScore } from '@/lib/game/scoring';
-import { getLevelConfig, getChapterFromLevel, getChapterConfig } from '@/lib/game/chapters';
-import { audioEngine } from '@/lib/audio/engine';
+import { generateTargetPosition, getTargetCenter, Position, PhantomTarget, Target } from '@/lib/game/coords';
+import { calculateRoundProximity } from '@/lib/game/distance';
+import { calculateScore, canProgressToNextLevel, ScoreResult } from '@/lib/game/scoring';
+import { getLevelConfig, getChapterFromLevel, getChapterConfig, createPhantomsForChapter } from '@/lib/game/chapters';
 import { PostRoundSummary } from './PostRoundSummary';
 import { ChapterIntro } from './ChapterIntro';
 import { ChapterComplete } from './ChapterComplete';
@@ -18,33 +17,88 @@ import { useGameTimer } from '@/hooks/useGameTimer';
 import { usePingSystem } from '@/hooks/usePingSystem';
 import { useGamePhase } from '@/hooks/useGamePhase';
 import { useHintSystem } from '@/hooks/useHintSystem';
-import { useIsMobile } from '@/hooks/use-mobile';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
-import { updateChapterStats, loadChapterStats, getSeenChapterIntros, saveChapterProgress, getDifficultyPreference } from '@/lib/game/chapterStats';
-import { getUnlockedBoons, applyBoonEffects, getRandomBoonByArchetype, type Boon, getBoonById } from '@/lib/game/boons';
+import { useGameAudio } from '@/hooks/useGameAudio';
+import { useArenaSize } from '@/hooks/useArenaSize';
+import { updateChapterStats, loadChapterStats, getSeenChapterIntros, saveChapterProgress, getDifficultyPreference, getCompletedChapterIds } from '@/lib/game/chapterStats';
+import { getUnlockedBoons, applyBoonEffects, NO_BOON_EFFECTS, getRandomBoonByArchetype, type Boon, getBoonById } from '@/lib/game/boons';
 import { isCheatActive } from '@/lib/game/cheats';
 import { cn } from '@/lib/utils';
+
+const PROGRESS_KEY = 'echo_classic_progress';
+const RESET_KEY = 'echo_reset_classic';
+const ACTIVE_BOONS_KEY = 'echo_active_boons';
+
+interface ClassicRoundResult {
+  score: ScoreResult;
+  proximity: number;
+  pingsUsed: number;
+  totalPings: number;
+  timeElapsed: number;
+}
+
+/** Saved level, honoring a "reset classic progress" request from Settings. */
+function loadInitialLevel(): number {
+  if (localStorage.getItem(RESET_KEY) === 'true') {
+    localStorage.removeItem(PROGRESS_KEY);
+    localStorage.removeItem(RESET_KEY);
+    localStorage.removeItem(ACTIVE_BOONS_KEY);
+    return 1;
+  }
+  try {
+    const saved = localStorage.getItem(PROGRESS_KEY);
+    return saved ? JSON.parse(saved).level || 1 : 1;
+  } catch {
+    return 1;
+  }
+}
+
+function loadActiveBoons(): string[] {
+  try {
+    const saved = localStorage.getItem(ACTIVE_BOONS_KEY);
+    const parsed = saved ? JSON.parse(saved) : [];
+    return Array.isArray(parsed) ? parsed.filter(id => typeof id === 'string' && getBoonById(id)) : [];
+  } catch {
+    return [];
+  }
+}
+
+interface RoundSetup {
+  target: Target;
+  /** Where the real target started; drawn as one of the decoys in phantom chapters. */
+  initialTarget: Target;
+  phantoms: PhantomTarget[];
+}
+
+function createRound(level: number, arena: { width: number; height: number }): RoundSetup {
+  const chapter = getChapterFromLevel(level);
+  const target = generateTargetPosition(arena, getLevelConfig(chapter, level).targetSize);
+  return {
+    target,
+    initialTarget: target,
+    phantoms: createPhantomsForChapter(getChapterConfig(chapter), arena, target),
+  };
+}
+
+function rollBoonChoices(exclude: string[]) {
+  return {
+    precision: getRandomBoonByArchetype('precision', exclude),
+    efficiency: getRandomBoonByArchetype('efficiency', exclude),
+    adaptability: getRandomBoonByArchetype('adaptability', exclude),
+  };
+}
 
 export function ClassicGame() {
   const navigate = useNavigate();
   const canvasRef = useRef<HTMLDivElement>(null);
-  const isMobile = useIsMobile();
-  
-  const [level, setLevel] = useState(() => {
-    const saved = localStorage.getItem('echo_classic_progress');
-    if (saved) {
-      try {
-        const progress = JSON.parse(saved);
-        return progress.level || 1;
-      } catch {
-        return 1;
-      }
-    }
-    return 1;
-  });
-  
+  const arenaSize = useArenaSize();
+  useGameAudio(arenaSize);
+
+  const [level, setLevel] = useState(loadInitialLevel);
+  const [difficulty] = useState(getDifficultyPreference);
+
   const [gameState, setGameState] = useState<'playing' | 'summary'>('playing');
-  const [scoreResult, setScoreResult] = useState<any>(null);
+  const [scoreResult, setScoreResult] = useState<ClassicRoundResult | null>(null);
   const [showHint, setShowHint] = useState(false);
   const [hintUsed, setHintUsed] = useState(false);
   const [showChapterIntro, setShowChapterIntro] = useState(false);
@@ -52,65 +106,56 @@ export function ClassicGame() {
   const [chapterTransition, setChapterTransition] = useState<string | null>(null);
   const [showSummaryModal, setShowSummaryModal] = useState(true);
   const [showBoonSelection, setShowBoonSelection] = useState(false);
-  const [boonSelectionContext, setBoonSelectionContext] = useState<'chapter-complete' | 'mid-game-swap'>('chapter-complete');
-  const [activeBoons, setActiveBoons] = useState<string[]>([]);
+  const [boonSelectionContext, setBoonSelectionContext] = useState<'chapter-complete' | 'mid-game-swap' | 'chapter-start'>('chapter-complete');
+  const [activeBoons, setActiveBoons] = useState<string[]>(loadActiveBoons);
   const [boonChoices, setBoonChoices] = useState<{ precision: Boon; efficiency: Boon; adaptability: Boon } | null>(null);
   const [isPaused, setIsPaused] = useState(false);
-  const [completedChapters, setCompletedChapters] = useState<number[]>(() => {
-    const stats = loadChapterStats();
-    return Object.values(stats)
-      .filter(s => s.levelsCompleted === 10)
-      .map((_, idx) => idx + 1);
-  });
+  const [completedChapters, setCompletedChapters] = useState<number[]>(() =>
+    getCompletedChapterIds(loadChapterStats())
+  );
+  const boonOfferedForChapter = useRef<number | null>(null);
 
-  const difficulty = getDifficultyPreference();
   const canSwapBoons = difficulty === 'challenge' && isCheatActive('SWAP_BOONS');
 
   const chapter = getChapterFromLevel(level);
   const levelConfig = getLevelConfig(chapter, level);
   const chapterConfig = getChapterConfig(chapter);
 
-  const arenaSize = useMemo(() => {
-    if (isMobile) {
-      const vw = Math.min(window.innerWidth - 32, 600);
-      const vh = Math.min(window.innerHeight - 400, vw * 0.75);
-      return { width: vw, height: vh };
-    }
-    return { width: 800, height: 600 };
-  }, [isMobile]);
-
-  const [target, setTarget] = useState(() => 
-    generateTargetPosition(arenaSize, levelConfig.targetSize)
-  );
+  const [initialRound] = useState(() => createRound(level, arenaSize));
+  const [target, setTarget] = useState<Target>(initialRound.target);
+  const [roundStartTarget, setRoundStartTarget] = useState<Target>(initialRound.initialTarget);
+  const [phantomTargets, setPhantomTargets] = useState<PhantomTarget[]>(initialRound.phantoms);
   const [targetMoveHistory, setTargetMoveHistory] = useState<Position[]>([]);
-  const [phantomTargets, setPhantomTargets] = useState<PhantomTarget[]>([]);
+
+  // Persist the chosen boon so a refresh doesn't silently drop it
+  useEffect(() => {
+    localStorage.setItem(ACTIVE_BOONS_KEY, JSON.stringify(activeBoons));
+  }, [activeBoons]);
 
   const { gamePhase, finalGuess, setFinalGuess, handlePlaceFinalGuess, handleRepositionGuess, handleGoBackToPinging, resetPhase } = useGamePhase();
-  const { elapsedTime, finalTime, resetTimer, unfreezeTimer, startTimer } = useGameTimer({ 
-    enabled: true, 
+  const { elapsedTime, finalTime, resetTimer, unfreezeTimer, startTimer } = useGameTimer({
+    enabled: true,
     gamePhase,
     startOnFirstPing: true,
     paused: isPaused
   });
-  
-  // Boons only available in Challenge mode
-  const boonEffects = difficulty === 'challenge' ? applyBoonEffects(
-    levelConfig.pings,
-    chapterConfig.replaysAvailable,
-    activeBoons
-  ) : {
-    pings: levelConfig.pings,
-    replays: chapterConfig.replaysAvailable
-  };
-  
+
+  // Boons only apply in Challenge mode, from Chapter 2 onward
+  const boonsApply = difficulty === 'challenge' && chapter >= 2;
+  const boonEffects = useMemo(() => boonsApply
+    ? applyBoonEffects(levelConfig.pings, chapterConfig.replaysAvailable, activeBoons, chapterConfig.specialMechanic)
+    : NO_BOON_EFFECTS(levelConfig.pings, chapterConfig.replaysAvailable),
+    [boonsApply, levelConfig.pings, chapterConfig.replaysAvailable, chapterConfig.specialMechanic, activeBoons]
+  );
+
   const { pingHistory, pingsRemaining, pingsUsed, replaysRemaining, replaysUsed, handlePing, handleReplayPing, resetPings } = usePingSystem({
     initialPings: boonEffects.pings,
     arenaSize,
     target,
     chapterConfig,
     replaysAvailable: boonEffects.replays,
-    onTargetResize: (newSize) => {
-      setTarget(prev => ({ ...prev, size: newSize }));
+    onTargetResize: (resized) => {
+      setTarget(resized);
     },
     onTargetMove: (newTarget) => {
       setTargetMoveHistory(prev => [...prev, getTargetCenter(target)]);
@@ -121,71 +166,45 @@ export function ClassicGame() {
   const { currentHint } = useHintSystem({
     enabled: showHint,
     pingsUsed,
-    totalPings: levelConfig.pings,
+    totalPings: boonEffects.pings,
     target,
     pingHistory,
+    arenaSize,
   });
 
-  // Initialize audio once on mount
+  // Chapter intro first; otherwise (Challenge only) offer a boon when entering
+  // Chapters 2-5 without one, once per chapter per visit.
   useEffect(() => {
-    audioEngine.initialize(arenaSize.width, arenaSize.height);
-    
-    // Load saved audio preferences
-    const savedTheme = localStorage.getItem('echo_audio_theme');
-    const savedVolume = localStorage.getItem('echo_volume');
-    
-    if (savedTheme) {
-      audioEngine.setTheme(savedTheme);
-    }
-    if (savedVolume) {
-      audioEngine.setVolume(parseInt(savedVolume) / 100);
-    }
-
-    // Cleanup on unmount
-    return () => {
-      audioEngine.cleanup();
-    };
-  }, []);
-
-  // Update dimensions when arena size changes (without re-initializing)
-  useEffect(() => {
-    audioEngine.updateDimensions(arenaSize.width, arenaSize.height);
-  }, [arenaSize.width, arenaSize.height]);
-
-  useEffect(() => {
-    const shouldReset = localStorage.getItem('echo_reset_classic');
-    if (shouldReset === 'true') {
-      setLevel(1);
-      localStorage.removeItem('echo_classic_progress');
-      localStorage.removeItem('echo_reset_classic');
-    }
-  }, []);
-
-  // Check if we should show chapter intro
-  useEffect(() => {
-    const seenIntros = getSeenChapterIntros();
-    if (!seenIntros.includes(chapter)) {
+    if (!getSeenChapterIntros().includes(chapter)) {
       setShowChapterIntro(true);
-    } else {
-      // If no intro, check for boon selection
-      const unlockedBoons = getUnlockedBoons(completedChapters);
-      if (chapter >= 2 && chapter <= 5 && unlockedBoons.length > 0 && activeBoons.length === 0) {
-        setShowBoonSelection(true);
-      }
+      return;
     }
-  }, [chapter, completedChapters, activeBoons]);
+    if (showChapterIntro || showBoonSelection || showChapterComplete) return;
+    if (difficulty !== 'challenge' || chapter < 2 || activeBoons.length > 0) return;
+    if (boonOfferedForChapter.current === chapter) return;
+    if (getUnlockedBoons(completedChapters).length === 0) return;
 
-  // Generate phantom targets when chapter requires them
-  useEffect(() => {
-    if (chapterConfig.specialMechanic === 'phantom_targets' || chapterConfig.specialMechanic === 'combined_challenge') {
-      const phantomCount = chapterConfig.mechanicDetails?.phantomCount || 2;
-      const phantoms = generatePhantomTargets(arenaSize, target, phantomCount);
-      setPhantomTargets(phantoms);
-    } else {
-      setPhantomTargets([]);
-    }
+    boonOfferedForChapter.current = chapter;
+    setBoonSelectionContext('chapter-start');
+    setBoonChoices(rollBoonChoices(activeBoons));
+    setShowBoonSelection(true);
+  }, [chapter, completedChapters, activeBoons, difficulty, showChapterIntro, showBoonSelection, showChapterComplete]);
+
+  const startRound = useCallback((roundLevel: number) => {
+    const round = createRound(roundLevel, arenaSize);
+    setTarget(round.target);
+    setRoundStartTarget(round.initialTarget);
+    setPhantomTargets(round.phantoms);
     setTargetMoveHistory([]);
-  }, [level, chapterConfig.specialMechanic]);
+    resetPings();
+    resetTimer();
+    resetPhase();
+    setGameState('playing');
+    setScoreResult(null);
+    setShowSummaryModal(true);
+    setShowHint(false);
+    setHintUsed(false);
+  }, [arenaSize, resetPings, resetTimer, resetPhase]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (gameState === 'summary') return;
@@ -197,13 +216,12 @@ export function ClassicGame() {
 
     if (gamePhase === 'pinging') {
       const isFirstPing = pingsUsed === 0;
-      handlePing({ x, y });
-      
-      // Start timer on first ping
+      const fired = handlePing({ x, y });
+      if (!fired) return;
+
       if (isFirstPing) {
         startTimer();
       }
-      
       if (pingsRemaining === 1) {
         // Last ping used, transition to placing phase
         setTimeout(() => handlePlaceFinalGuess(), 100);
@@ -216,169 +234,115 @@ export function ClassicGame() {
   const handleSubmitGuess = () => {
     if (!finalGuess) return;
 
-    const targetCenter = getTargetCenter(target);
-    const maxDistance = Math.sqrt(arenaSize.width ** 2 + arenaSize.height ** 2) * 0.7;
-    const distance = calculateProximity(finalGuess, targetCenter, maxDistance);
-    const proximity = distance; // calculateProximity already returns 0-100
-    const difficulty = getDifficultyPreference();
+    const timeElapsed = finalTime ?? elapsedTime;
+    const proximity = calculateRoundProximity(
+      finalGuess,
+      getTargetCenter(target),
+      target.size,
+      arenaSize,
+      boonEffects
+    );
     const scoreData = calculateScore(
       proximity,
       pingsUsed,
-      levelConfig.pings,
-      elapsedTime,
+      boonEffects.pings,
+      timeElapsed,
       chapter,
       replaysUsed,
-      chapterConfig.replaysAvailable,
+      boonEffects.replays,
       hintUsed,
-      difficulty
+      difficulty,
+      boonEffects.timePenaltyMultiplier
     );
 
-    // Update chapter stats with rank and difficulty
-    const updatedChapterStats = updateChapterStats(chapter, level, pingsUsed, scoreData.total, elapsedTime, scoreData.rank, difficulty);
-
-    // Check if chapter was just completed (level 10)
-    const isChapterComplete = (level % 10 === 0);
+    updateChapterStats(chapter, level, pingsUsed, scoreData.total, timeElapsed, scoreData.rank, difficulty);
 
     setScoreResult({
       score: scoreData,
       proximity,
       pingsUsed,
-      totalPings: levelConfig.pings,
-      timeElapsed: elapsedTime,
+      totalPings: boonEffects.pings,
+      timeElapsed,
     });
 
-    // Save global progress pointer
-    localStorage.setItem('echo_classic_progress', JSON.stringify({
-      level,
-      chapter,
-    }));
-    
-    // Save per-chapter progress
+    // Save global progress pointer and per-chapter progress
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify({ level, chapter }));
     saveChapterProgress(chapter, level);
 
     setGameState('summary');
-    
-    // Update completed chapters if this was the last level
+
+    // Refresh completed chapters from stats (only true after clearing the boss level)
     if (level % 10 === 0) {
-      setCompletedChapters(prev => {
-        const updated = [...new Set([...prev, chapter])];
-        return updated;
-      });
+      setCompletedChapters(getCompletedChapterIds(loadChapterStats()));
     }
   };
 
   const handleNextLevel = () => {
-    // Check if we just completed a chapter (every 10th level)
+    // Completing a chapter (every 10th level) goes through the chapter-complete screen
     if (level % 10 === 0) {
       setShowChapterComplete(true);
       return;
     }
+    advanceLevel();
+  };
 
+  const advanceLevel = () => {
     const nextLevel = level + 1;
     const nextChapter = getChapterFromLevel(nextLevel);
-    
-    // Check if we're entering a new chapter or boss level
+
     if (nextChapter !== chapter) {
       setChapterTransition(`Entering Chapter ${nextChapter}...`);
       setTimeout(() => setChapterTransition(null), 2000);
     } else if (nextLevel % 10 === 0) {
-      setChapterTransition(`⚠️ BOSS LEVEL ${nextLevel} ⚠️`);
+      setChapterTransition(`BOSS LEVEL ${nextLevel}`);
       setTimeout(() => setChapterTransition(null), 2000);
     }
 
     setLevel(nextLevel);
-    const newLevelConfig = getLevelConfig(nextChapter, nextLevel);
-    const newTarget = generateTargetPosition(arenaSize, newLevelConfig.targetSize);
-    setTarget(newTarget);
-    setTargetMoveHistory([]);
-    
-    const newChapterConfig = getChapterConfig(nextChapter);
-    if (newChapterConfig.specialMechanic === 'phantom_targets' || newChapterConfig.specialMechanic === 'combined_challenge') {
-      const phantomCount = newChapterConfig.mechanicDetails?.phantomCount || 2;
-      const phantoms = generatePhantomTargets(arenaSize, newTarget, phantomCount);
-      setPhantomTargets(phantoms);
-    } else {
-      setPhantomTargets([]);
-    }
+    startRound(nextLevel);
 
-    resetPings();
-    resetTimer();
-    resetPhase();
-    setGameState('playing');
-    setScoreResult(null);
-    setShowSummaryModal(true);
-
-    // Save global progress pointer
-    localStorage.setItem('echo_classic_progress', JSON.stringify({
-      level: nextLevel,
-      chapter: nextChapter,
-    }));
-    
-    // Save per-chapter progress
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify({ level: nextLevel, chapter: nextChapter }));
     saveChapterProgress(nextChapter, nextLevel);
   };
 
   const handleRetry = () => {
-    const newTarget = generateTargetPosition(arenaSize, levelConfig.targetSize);
-    setTarget(newTarget);
-    setTargetMoveHistory([]);
-    
-    if (chapterConfig.specialMechanic === 'phantom_targets' || chapterConfig.specialMechanic === 'combined_challenge') {
-      const phantomCount = chapterConfig.mechanicDetails?.phantomCount || 2;
-      const phantoms = generatePhantomTargets(arenaSize, newTarget, phantomCount);
-      setPhantomTargets(phantoms);
-    } else {
-      setPhantomTargets([]);
-    }
-
-    resetPings();
-    resetTimer();
-    resetPhase();
-    setGameState('playing');
-    setScoreResult(null);
-    setShowSummaryModal(true);
-    setShowHint(false);
-    setHintUsed(false);
+    startRound(level);
   };
 
   const handleContinueAfterChapterComplete = () => {
     setShowChapterComplete(false);
-    setBoonSelectionContext('chapter-complete');
-    
-    // Show boon selection after chapters 1-4 (for next chapter)
+
+    // Boons are a Challenge-mode feature; offer one heading into Chapters 2-5
     const nextChapter = chapter + 1;
-    if (nextChapter >= 2 && nextChapter <= 5) {
-      const precisionBoon = getRandomBoonByArchetype('precision', activeBoons);
-      const efficiencyBoon = getRandomBoonByArchetype('efficiency', activeBoons);
-      const adaptabilityBoon = getRandomBoonByArchetype('adaptability', activeBoons);
-      
-      setBoonChoices({ precision: precisionBoon, efficiency: efficiencyBoon, adaptability: adaptabilityBoon });
+    if (difficulty === 'challenge' && nextChapter >= 2 && nextChapter <= 5) {
+      boonOfferedForChapter.current = nextChapter;
+      setBoonSelectionContext('chapter-complete');
+      setBoonChoices(rollBoonChoices(activeBoons));
       setShowBoonSelection(true);
     } else {
-      handleNextLevel();
+      advanceLevel();
+    }
+  };
+
+  const closeBoonSelection = () => {
+    setShowBoonSelection(false);
+    // Only the chapter-complete flow advances; swaps and chapter-start offers resume play
+    if (boonSelectionContext === 'chapter-complete') {
+      advanceLevel();
     }
   };
 
   const handleBoonConfirm = (selectedBoonId: string) => {
-    setActiveBoons([selectedBoonId]); // Replace with single boon
-    setShowBoonSelection(false);
-    
-    // Only advance to next level if in chapter-complete flow
-    if (boonSelectionContext === 'chapter-complete') {
-      handleNextLevel();
-    }
-    // If mid-game-swap, just close and continue playing
+    setActiveBoons([selectedBoonId]); // Single active boon
+    closeBoonSelection();
   };
 
   const handleBoonSkip = () => {
-    setActiveBoons([]);
-    setShowBoonSelection(false);
-    
-    // Only advance to next level if in chapter-complete flow
-    if (boonSelectionContext === 'chapter-complete') {
-      handleNextLevel();
+    // Skipping a mid-game swap keeps the current boon
+    if (boonSelectionContext !== 'mid-game-swap') {
+      setActiveBoons([]);
     }
-    // If mid-game-swap, just close and continue playing
+    closeBoonSelection();
   };
 
   const handleRepositionGuessWithTimer = useCallback(() => {
@@ -387,22 +351,18 @@ export function ClassicGame() {
   }, [unfreezeTimer, handleRepositionGuess]);
 
   const handleHintClick = useCallback(() => {
+    if (!showHint) setHintUsed(true);
     setShowHint(prev => !prev);
-    if (!showHint && !hintUsed) {
-      setHintUsed(true);
-    }
-  }, [showHint, hintUsed]);
+  }, [showHint]);
 
   const handleSwapBoonClick = useCallback(() => {
     setBoonSelectionContext('mid-game-swap');
-    
-    const precisionBoon = getRandomBoonByArchetype('precision', activeBoons);
-    const efficiencyBoon = getRandomBoonByArchetype('efficiency', activeBoons);
-    const adaptabilityBoon = getRandomBoonByArchetype('adaptability', activeBoons);
-    
-    setBoonChoices({ precision: precisionBoon, efficiency: efficiencyBoon, adaptability: adaptabilityBoon });
+    setBoonChoices(rollBoonChoices(activeBoons));
     setShowBoonSelection(true);
   }, [activeBoons]);
+
+  const isBossLevel = level % 10 === 0;
+  const canProgress = !!scoreResult && canProgressToNextLevel(scoreResult.score.rank, isBossLevel);
 
   // Keyboard shortcuts
   useKeyboardShortcuts({
@@ -417,21 +377,13 @@ export function ClassicGame() {
       }
     },
     'n': () => {
-      if (gameState === 'summary' && scoreResult && !isPaused) {
-        const isBossLevel = level % 10 === 0;
-        const canProgress = scoreResult.score.rank === 'SS' || scoreResult.score.rank === 'S' || 
-                           scoreResult.score.rank === 'A' || (scoreResult.score.rank === 'B' && !isBossLevel);
-        if (canProgress) {
-          handleNextLevel();
-        }
+      if (gameState === 'summary' && canProgress && !isPaused) {
+        handleNextLevel();
       }
     },
     'h': () => {
       if (gameState === 'playing' && !isPaused) {
-        setShowHint(prev => !prev);
-        if (!showHint && !hintUsed) {
-          setHintUsed(true);
-        }
+        handleHintClick();
       }
     },
   }, !isPaused && !showChapterIntro && !showBoonSelection);
@@ -584,6 +536,10 @@ export function ClassicGame() {
             replaysRemaining={replaysRemaining}
             replaysUsed={replaysUsed}
             chapter={chapter}
+            realTargetDecoy={phantomTargets.length > 0 ? roundStartTarget : undefined}
+            phantomsDimmed={boonEffects.phantomVisibility}
+            showTargetMovementIndicator={boonEffects.showTrail}
+            targetMoveCount={targetMoveHistory.length}
           />
 
           {/* Action Buttons */}
@@ -655,7 +611,8 @@ export function ClassicGame() {
           onMenu={() => navigate('/')}
           onClose={() => setShowSummaryModal(false)}
           replaysUsed={replaysUsed}
-          replaysAvailable={chapterConfig.replaysAvailable}
+          replaysAvailable={boonEffects.replays}
+          difficulty={difficulty}
         />
       )}
     </div>
