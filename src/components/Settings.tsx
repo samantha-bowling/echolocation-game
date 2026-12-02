@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { audioEngine, AUDIO_THEMES } from '@/lib/audio/engine';
+import { CALIBRATION_TESTS, CALIBRATION_MAX_DISTANCE, type CalibrationTestType } from '@/lib/audio/calibration';
 import { useTheme } from 'next-themes';
 import { toast } from 'sonner';
 import { activateCheat, deactivateCheat, getActiveCheats } from '@/lib/game/cheats';
@@ -59,146 +60,18 @@ export function Settings() {
     // Dispatch a custom event to notify App.tsx if needed
     window.dispatchEvent(new Event('storage'));
   }, [reduceMotion]);
-  const runCalibrationTest = (testType: 'leftRight' | 'distance' | 'pitch' | 'spatial3D') => {
+  const runCalibrationTest = (testType: CalibrationTestType) => {
     audioEngine.initialize();
-    switch (testType) {
-      case 'leftRight':
-        // Play left channel, then right channel
-        setTimeout(() => {
-          audioEngine.playPing({
-            x: 0,
-            y: 500
-          }, {
-            x: 100,
-            y: 500
-          }, 1000);
-          toast.info('LEFT channel');
-        }, 100);
-        setTimeout(() => {
-          audioEngine.playPing({
-            x: 1000,
-            y: 500
-          }, {
-            x: 900,
-            y: 500
-          }, 1000);
-          toast.info('RIGHT channel');
-        }, 1500);
-        setCalibrationTests(prev => ({
-          ...prev,
-          leftRight: true
-        }));
-        break;
-      case 'distance':
-        // Play close, then far
-        setTimeout(() => {
-          audioEngine.playPing({
-            x: 500,
-            y: 500
-          }, {
-            x: 520,
-            y: 500
-          }, 1000);
-          toast.info('CLOSE (loud)');
-        }, 100);
-        setTimeout(() => {
-          audioEngine.playPing({
-            x: 500,
-            y: 500
-          }, {
-            x: 900,
-            y: 500
-          }, 1000);
-          toast.info('FAR (quiet)');
-        }, 1800);
-        setCalibrationTests(prev => ({
-          ...prev,
-          distance: true
-        }));
-        break;
-      case 'pitch':
-        // Play high (above), then low (below)
-        setTimeout(() => {
-          audioEngine.playPing({
-            x: 500,
-            y: 500
-          }, {
-            x: 500,
-            y: 100
-          }, 1000);
-          toast.info('ABOVE (high pitch)');
-        }, 100);
-        setTimeout(() => {
-          audioEngine.playPing({
-            x: 500,
-            y: 500
-          }, {
-            x: 500,
-            y: 900
-          }, 1000);
-          toast.info('BELOW (low pitch)');
-        }, 1800);
-        setCalibrationTests(prev => ({
-          ...prev,
-          pitch: true
-        }));
-        break;
-      case 'spatial3D':
-        // Test true 3D positioning: front-left → back-right → above → below
-        setTimeout(() => {
-          audioEngine.playPing({
-            x: 500,
-            y: 500
-          }, {
-            x: 200,
-            y: 300
-          },
-          // Front-left
-          1000);
-          toast.info('FRONT-LEFT');
-        }, 100);
-        setTimeout(() => {
-          audioEngine.playPing({
-            x: 500,
-            y: 500
-          }, {
-            x: 800,
-            y: 700
-          },
-          // Back-right
-          1000);
-          toast.info('BACK-RIGHT');
-        }, 1600);
-        setTimeout(() => {
-          audioEngine.playPing({
-            x: 500,
-            y: 500
-          }, {
-            x: 500,
-            y: 100
-          },
-          // Above
-          1000);
-          toast.info('ABOVE');
-        }, 3100);
-        setTimeout(() => {
-          audioEngine.playPing({
-            x: 500,
-            y: 500
-          }, {
-            x: 500,
-            y: 900
-          },
-          // Below
-          1000);
-          toast.info('BELOW');
-        }, 4600);
-        setCalibrationTests(prev => ({
-          ...prev,
-          spatial3D: true
-        }));
-        break;
+    for (const step of CALIBRATION_TESTS[testType]) {
+      setTimeout(() => {
+        audioEngine.playPing(step.from, step.to, CALIBRATION_MAX_DISTANCE);
+        toast.info(step.label);
+      }, step.delayMs);
     }
+    setCalibrationTests(prev => ({
+      ...prev,
+      [testType]: true
+    }));
   };
   const handleCheatCodeSubmit = () => {
     if (!cheatCodeInput.trim()) return;
@@ -460,7 +333,7 @@ export function Settings() {
                     {calibrationTests.spatial3D && <CheckCircle2 className="w-4 h-4 mr-2 text-primary" />}
                     <span className="flex-1 text-left">3D Positioning Test</span>
                     <span className="ml-auto text-xs text-muted-foreground hidden sm:inline">
-                      Front, Back, Above, Below
+                      Diagonals, Above, Below
                     </span>
                   </Button>
                 </div>
