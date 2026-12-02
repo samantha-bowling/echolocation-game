@@ -1,4 +1,4 @@
-import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Play, RotateCcw, Settings, LogOut, Save, Radio, Clock } from 'lucide-react';
@@ -48,7 +48,9 @@ export function PauseMenu({
       <DialogContent className="sm:max-w-md">
         <div className="space-y-6">
           <div className="text-center space-y-2">
-            <h2 className="text-2xl font-display font-bold">Game Paused</h2>
+            <DialogTitle asChild>
+              <h2 className="text-2xl font-display font-bold">Game Paused</h2>
+            </DialogTitle>
             {isCustomMode && currentRound && (
               <p className="text-muted-foreground">
                 Round {currentRound}{totalRounds ? ` of ${totalRounds}` : ' • Cozy Mode'}

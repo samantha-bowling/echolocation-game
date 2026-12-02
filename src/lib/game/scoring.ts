@@ -117,17 +117,25 @@ export function calculateScore(
   replaysUsed: number = 0,
   replaysAvailable?: number,
   hintUsed: boolean = false,
-  difficulty: 'normal' | 'challenge' = 'normal'
+  difficulty: 'normal' | 'challenge' = 'normal',
+  timePenaltyMultiplier: number = 1
 ): ScoreResult {
-  const unusedPings = totalPings - pingsUsed;
-  const pingEfficiency = unusedPings / totalPings;
+  // totalPings must be the pings the player actually had (including boons),
+  // otherwise using bonus pings pushes efficiency below zero.
+  const safeTotal = Math.max(1, totalPings);
+  const unusedPings = Math.max(0, safeTotal - pingsUsed);
+  const pingEfficiency = unusedPings / safeTotal;
   
   // Calculate individual components
   const proximityBonus = Math.round(proximity * PROXIMITY_POINTS_PER_PERCENT);
   const pingEfficiencyBonus = Math.round(pingEfficiency * PING_EFFICIENCY_MAX);
   
   // Time score - ONLY for Challenge mode
-  const timeScore = difficulty === 'challenge' ? calculateTimeScore(timeSeconds) : 0;
+  // Penalty-reducing boons only soften the negative side of the time score.
+  const rawTimeScore = difficulty === 'challenge' ? calculateTimeScore(timeSeconds) : 0;
+  const timeScore = rawTimeScore < 0
+    ? Math.round(rawTimeScore * Math.max(0, timePenaltyMultiplier)) || 0
+    : rawTimeScore;
   
   // Perfect target bonus
   const perfectTargetBonus = proximity === 100 ? PERFECT_TARGET_BONUS : 0;
@@ -143,6 +151,7 @@ export function calculateScore(
   
   // Replay bonus - reward players who don't use all available replays (only if replays were limited)
   let replayBonus = 0;
+  // (-1 = unlimited, which earns no bonus)
   if (replaysAvailable !== undefined && replaysAvailable > 0) {
     const replaysUnused = replaysAvailable - replaysUsed;
     if (replaysUnused > 0) {
@@ -225,11 +234,19 @@ export const RANK_THRESHOLDS_CHALLENGE: RankInfo[] = [
 // Legacy export for backwards compatibility
 export const RANK_THRESHOLDS = RANK_THRESHOLDS_CHALLENGE;
 
+export function getRankThresholds(difficulty: 'normal' | 'challenge' = 'normal'): RankInfo[] {
+  return difficulty === 'challenge' ? RANK_THRESHOLDS_CHALLENGE : RANK_THRESHOLDS_NORMAL;
+}
+
+/** Ranks that clear a regular level, best first. Boss levels need A or better. */
+export const PROGRESSION_RANKS = ['SS', 'S+', 'S', 'S-', 'A+', 'A', 'A-', 'B+', 'B'];
+const BOSS_PROGRESSION_RANKS = ['SS', 'S+', 'S', 'S-', 'A+', 'A'];
+
 /**
  * Get rank based on score and difficulty
  */
 export function getRank(score: number, difficulty: 'normal' | 'challenge' = 'normal'): string {
-  const thresholds = difficulty === 'normal' ? RANK_THRESHOLDS_NORMAL : RANK_THRESHOLDS_CHALLENGE;
+  const thresholds = getRankThresholds(difficulty);
   for (const { rank, threshold } of thresholds) {
     if (score >= threshold) return rank;
   }
@@ -240,16 +257,9 @@ export function getRank(score: number, difficulty: 'normal' | 'challenge' = 'nor
  * Check if player can progress to next level
  * Requires B rank or better for normal levels, A rank for boss levels
  */
-export function canProgressToNextLevel(rank: string, isBossLevel: boolean = false, difficulty: 'normal' | 'challenge' = 'normal'): boolean {
-  if (isBossLevel) {
-    // Boss levels (Level 10) require A rank or better in BOTH modes
-    const bossProgressionRanks = ['SS', 'S+', 'S', 'S-', 'A+', 'A'];
-    return bossProgressionRanks.includes(rank);
-  }
-  
-  // Regular levels require B rank or better
-  const progressionRanks = ['SS', 'S+', 'S', 'S-', 'A+', 'A', 'A-', 'B+', 'B'];
-  return progressionRanks.includes(rank);
+export function canProgressToNextLevel(rank: string, isBossLevel: boolean = false): boolean {
+  // Boss levels (every 10th) require A or better; regular levels require B or better.
+  return (isBossLevel ? BOSS_PROGRESSION_RANKS : PROGRESSION_RANKS).includes(rank);
 }
 
 /**
@@ -273,39 +283,20 @@ export function getRankColor(rank: string): {
         text: 'text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-orange-400',
         border: 'border-yellow-500/40',
       };
+  }
+
+  // Every other rank is colored by its letter (S-, A-, C+, C- etc. included)
+  switch (rank.charAt(0)) {
     case 'S':
-      return {
-        bg: 'bg-yellow-500/20',
-        text: 'text-yellow-400',
-        border: 'border-yellow-500/30',
-      };
-    case 'A+':
+      return { bg: 'bg-yellow-500/20', text: 'text-yellow-400', border: 'border-yellow-500/30' };
     case 'A':
-      return {
-        bg: 'bg-green-500/20',
-        text: 'text-green-400',
-        border: 'border-green-500/30',
-      };
-    case 'B+':
+      return { bg: 'bg-green-500/20', text: 'text-green-400', border: 'border-green-500/30' };
     case 'B':
-      return {
-        bg: 'bg-blue-500/20',
-        text: 'text-blue-400',
-        border: 'border-blue-500/30',
-      };
+      return { bg: 'bg-blue-500/20', text: 'text-blue-400', border: 'border-blue-500/30' };
     case 'C':
-      return {
-        bg: 'bg-orange-500/20',
-        text: 'text-orange-400',
-        border: 'border-orange-500/30',
-      };
-    case 'D':
+      return { bg: 'bg-orange-500/20', text: 'text-orange-400', border: 'border-orange-500/30' };
     default:
-      return {
-        bg: 'bg-red-500/20',
-        text: 'text-red-400',
-        border: 'border-red-500/30',
-      };
+      return { bg: 'bg-red-500/20', text: 'text-red-400', border: 'border-red-500/30' };
   }
 }
 
@@ -313,7 +304,7 @@ export function getRankColor(rank: string): {
  * Get next rank info (difficulty-aware)
  */
 export function getNextRankInfo(currentRank: string, difficulty: 'normal' | 'challenge' = 'normal'): RankInfo | null {
-  const thresholds = difficulty === 'normal' ? RANK_THRESHOLDS_NORMAL : RANK_THRESHOLDS_CHALLENGE;
+  const thresholds = getRankThresholds(difficulty);
   const currentIndex = thresholds.findIndex(r => r.rank === currentRank);
   return currentIndex > 0 ? thresholds[currentIndex - 1] : null;
 }
@@ -329,9 +320,9 @@ export function getPointsToNextRank(score: number, currentRank: string, difficul
 /**
  * Get progress percentage to next rank
  */
-export function getProgressToNextRank(score: number, currentRank: string): number {
-  const currentThreshold = RANK_THRESHOLDS.find(r => r.rank === currentRank)?.threshold ?? 0;
-  const nextRank = getNextRankInfo(currentRank);
+export function getProgressToNextRank(score: number, currentRank: string, difficulty: 'normal' | 'challenge' = 'normal'): number {
+  const currentThreshold = getRankThresholds(difficulty).find(r => r.rank === currentRank)?.threshold ?? 0;
+  const nextRank = getNextRankInfo(currentRank, difficulty);
   
   if (!nextRank) return 100; // Already at max rank
   
@@ -366,7 +357,7 @@ export function getRankFlavor(rank: string): string {
     'D': ['Needs Work', 'Lost Signal', 'Better Luck Next Time'],
   };
   
-  const options = flavors[rank] || ['Keep Going'];
+  const options = flavors[rank] || flavors[rank.charAt(0)] || ['Keep Going'];
   return options[Math.floor(Math.random() * options.length)];
 }
 
@@ -378,7 +369,8 @@ export function generateStrategicTips(
   proximity: number,
   pingsUsed: number,
   totalPings: number,
-  timeElapsed: number
+  timeElapsed: number,
+  timed: boolean = true
 ): string[] {
   const tips: string[] = [];
   
@@ -393,15 +385,15 @@ export function generateStrategicTips(
     tips.push("Save pings! Higher efficiency means better score");
   }
   
-  // Time tips - updated for neutral zone scoring
-  if (timeElapsed > 45) {
+  // Time tips only matter when time is scored (Challenge mode / timed custom games)
+  if (timed && timeElapsed > 45) {
     tips.push("Work faster! Time over 45s incurs penalties");
-  } else if (timeElapsed > 15 && timeElapsed < 20) {
+  } else if (timed && timeElapsed > 15 && timeElapsed < 20) {
     tips.push("Complete in under 15 seconds to earn time bonus points!");
   }
   
   // Speed bonus opportunity
-  if (timeElapsed >= 15 && score.components.timeScore <= 0) {
+  if (timed && timeElapsed >= 20 && score.components.timeScore <= 0) {
     tips.push("Aim for under 15 seconds to earn up to +300 time bonus!");
   }
   
@@ -475,7 +467,7 @@ export function checkWinCondition(
   timeSeconds: number,
   totalScore: number,
   winCondition?: {
-    type: 'proximity' | 'pings' | 'time' | 'score';
+    type: 'none' | 'proximity' | 'pings' | 'time' | 'score';
     proximityThreshold?: number;
     maxPings?: number;
     maxTime?: number;

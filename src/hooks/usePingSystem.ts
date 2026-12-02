@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Position, Target, getTargetCenter } from '@/lib/game/coords';
+import { useState, useCallback } from 'react';
+import { Position, Target, getTargetCenter, driftTarget } from '@/lib/game/coords';
 import { audioEngine } from '@/lib/audio/engine';
 import { CustomGameConfig } from '@/lib/game/customConfig';
 import { ChapterConfig } from '@/lib/game/chapters';
@@ -12,168 +12,131 @@ export interface StoredPing {
 }
 
 export interface PingSystemOptions {
+  /** Pings available this round (Infinity for unlimited). */
   initialPings: number;
   arenaSize: { width: number; height: number };
-  target: Target;
+  /** May be null while a screen is still setting up its first round. */
+  target: Target | null;
   config?: CustomGameConfig;
   chapterConfig?: ChapterConfig;
+  /** Replays available this round (-1 = unlimited, 0/undefined = none). */
   replaysAvailable?: number;
+  /** Restore a saved round (Custom mode resume). */
+  initialHistory?: StoredPing[];
   onReplayUsed?: () => void;
   onTargetMove?: (newTarget: Target) => void;
-  onTargetResize?: (newSize: number) => void;
+  /** Called with the shrunken target (re-centered on its old center). */
+  onTargetResize?: (resized: Target) => void;
 }
 
-export function usePingSystem({ 
-  initialPings, 
-  arenaSize, 
-  target, 
+const DEFAULT_CUSTOM_MOVE_DISTANCE = 30;
+
+/** Max distance used to scale ping loudness/direction. */
+export function getPingMaxDistance(arena: { width: number; height: number }): number {
+  return Math.max(arena.width, arena.height);
+}
+
+export function usePingSystem({
+  initialPings,
+  arenaSize,
+  target,
   config,
   chapterConfig,
   replaysAvailable,
+  initialHistory,
   onReplayUsed,
   onTargetMove,
-  onTargetResize
+  onTargetResize,
 }: PingSystemOptions) {
-  const [pingHistory, setPingHistory] = useState<StoredPing[]>([]);
-  const [pingsRemaining, setPingsRemaining] = useState(initialPings);
-  const [pingsUsed, setPingsUsed] = useState(0);
-  const [replaysRemaining, setReplaysRemaining] = useState(replaysAvailable ?? 0);
+  const [pingHistory, setPingHistory] = useState<StoredPing[]>(() => initialHistory ?? []);
+  const [pingsUsed, setPingsUsed] = useState(() => initialHistory?.length ?? 0);
   const [replaysUsed, setReplaysUsed] = useState(0);
 
-  const handlePing = (clickPos: Position) => {
-    // Guard against null target
+  // Derived from props so a boon/config change takes effect immediately
+  const pingsRemaining = Math.max(0, initialPings - pingsUsed);
+  const replaysRemaining = replaysAvailable === -1
+    ? -1
+    : Math.max(0, (replaysAvailable ?? 0) - replaysUsed);
+
+  /** Returns true if a ping was actually fired. */
+  const handlePing = (clickPos: Position): boolean => {
     if (!target) return false;
-    
-    // Check ping limit (unless unlimited)
-    if (config?.pingsMode === 'limited' && pingsRemaining <= 0) return false;
-    if (!config && pingsRemaining <= 0) return false;
+    if (pingsRemaining <= 0) return false;
 
     const targetCenter = getTargetCenter(target);
-    const pingData: StoredPing = {
+    setPingHistory(prev => [...prev, {
       position: clickPos,
       targetPosition: targetCenter,
       timestamp: Date.now(),
       isReplayed: false,
-    };
+    }]);
 
-    // Add to ping history
-    setPingHistory(prev => [...prev, pingData]);
-
-    // Play audio
-    const maxDistance = Math.max(arenaSize.width, arenaSize.height);
-    audioEngine.playPing(clickPos, targetCenter, maxDistance);
+    audioEngine.playPing(clickPos, targetCenter, getPingMaxDistance(arenaSize));
 
     // Haptic feedback on mobile
     if ('vibrate' in navigator) {
       navigator.vibrate(15);
     }
 
-    // Update counts
-    if (!config || config.pingsMode === 'limited') {
-      setPingsRemaining(prev => prev - 1);
-    }
     setPingsUsed(prev => prev + 1);
 
-    // Handle chapter mechanics
     const mechanic = chapterConfig?.specialMechanic;
     const details = chapterConfig?.mechanicDetails;
+    let nextTarget: Target = target;
 
-    // Shrinking target mechanic (Chapter 2 & 5)
+    // Shrinking target (Chapter 2 & 5)
     if ((mechanic === 'shrinking_target' || mechanic === 'combined_challenge') && onTargetResize) {
       const shrinkAmount = details?.shrinkAmount || 3;
       const minSize = details?.minTargetSize || 40;
       const newSize = Math.max(minSize, target.size - shrinkAmount);
-      onTargetResize(newSize);
+      // Shrink around the center so the target doesn't creep up-left
+      const delta = (target.size - newSize) / 2;
+      nextTarget = {
+        ...target,
+        size: newSize,
+        position: { x: target.position.x + delta, y: target.position.y + delta },
+      };
+      onTargetResize(nextTarget);
     }
 
-    // Moving target mechanic (Chapter 3 & 5)
+    // Moving target (Chapter 3 & 5)
     if ((mechanic === 'moving_target' || mechanic === 'combined_challenge') && onTargetMove) {
-      const moveDistance = details?.moveDistance || 30;
-      const angle = Math.random() * Math.PI * 2;
-      const newX = Math.max(
-        50,
-        Math.min(
-          arenaSize.width - target.size - 50,
-          target.position.x + Math.cos(angle) * moveDistance
-        )
-      );
-      const newY = Math.max(
-        50,
-        Math.min(
-          arenaSize.height - target.size - 50,
-          target.position.y + Math.sin(angle) * moveDistance
-        )
-      );
-      
-      onTargetMove({
-        ...target,
-        position: { x: newX, y: newY }
-      });
-    }
-
-    // Handle custom game target movement if enabled
-    if (config?.movementMode === 'after-pings' && onTargetMove && !mechanic) {
-      const moveAmount = 30;
-      const angle = Math.random() * Math.PI * 2;
-      const newX = Math.max(
-        50,
-        Math.min(
-          arenaSize.width - target.size - 50,
-          target.position.x + Math.cos(angle) * moveAmount
-        )
-      );
-      const newY = Math.max(
-        50,
-        Math.min(
-          arenaSize.height - target.size - 50,
-          target.position.y + Math.sin(angle) * moveAmount
-        )
-      );
-      
-      onTargetMove({
-        ...target,
-        position: { x: newX, y: newY }
-      });
+      onTargetMove(driftTarget(nextTarget, arenaSize, details?.moveDistance || 30));
+    } else if (config?.movementMode === 'after-pings' && onTargetMove && !mechanic) {
+      // Custom game movement
+      onTargetMove(driftTarget(target, arenaSize, DEFAULT_CUSTOM_MOVE_DISTANCE));
     }
 
     return true;
   };
 
-  const handleReplayPing = (pingIndex: number) => {
+  const handleReplayPing = (pingIndex: number): boolean => {
     if (replaysRemaining !== -1 && replaysRemaining <= 0) return false;
     if (pingIndex < 0 || pingIndex >= pingHistory.length) return false;
-    
+
     const originalPing = pingHistory[pingIndex];
-    
-    // Play audio from ORIGINAL positions
+
+    // Replay from the ORIGINAL positions
     audioEngine.playPing(
       originalPing.position,
       originalPing.targetPosition,
-      Math.max(arenaSize.width, arenaSize.height)
+      getPingMaxDistance(arenaSize)
     );
-    
-    // Update replay counts (unless unlimited)
-    if (replaysAvailable !== undefined && replaysRemaining !== -1) {
-      setReplaysRemaining(prev => prev - 1);
-    }
+
     setReplaysUsed(prev => prev + 1);
-    
-    // Mark ping as replayed
-    setPingHistory(prev => prev.map((p, i) => 
+    setPingHistory(prev => prev.map((p, i) =>
       i === pingIndex ? { ...p, isReplayed: true } : p
     ));
-    
+
     onReplayUsed?.();
     return true;
   };
 
-  const resetPings = () => {
+  const resetPings = useCallback(() => {
     setPingHistory([]);
-    setPingsRemaining(initialPings);
     setPingsUsed(0);
-    setReplaysRemaining(replaysAvailable ?? 0);
     setReplaysUsed(0);
-  };
+  }, []);
 
   return {
     pingHistory,

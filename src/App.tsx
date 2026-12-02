@@ -2,7 +2,6 @@ import { useEffect, useState, lazy, Suspense } from 'react';
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import Index from "./pages/Index";
@@ -23,8 +22,6 @@ import { migrateToIndexedDB } from "./lib/game/migrateToIndexedDB";
 import { importFromShareURL } from "./lib/game/exportImport";
 import { createSaveSlot, autoGenerateSlotName } from "./lib/game/saveSlotManager";
 import { toast } from "./hooks/use-toast";
-
-const queryClient = new QueryClient();
 
 // Import handler component
 function ImportHandler() {
@@ -104,7 +101,6 @@ const App = () => {
 
   return (
     <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
           <TooltipProvider>
             <Toaster />
@@ -149,7 +145,6 @@ const App = () => {
             </BrowserRouter>
           </TooltipProvider>
         </ThemeProvider>
-      </QueryClientProvider>
     </ErrorBoundary>
   );
 };

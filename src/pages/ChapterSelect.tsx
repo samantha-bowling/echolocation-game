@@ -3,7 +3,7 @@ import { ArrowLeft, Trophy, Target, BarChart3 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ChapterCard } from '@/components/ChapterCard';
 import { CHAPTERS } from '@/lib/game/chapters';
-import { loadChapterStats, loadChapterProgress, ChapterStats as ChapterStatsType, saveChapterProgress, getDifficultyPreference } from '@/lib/game/chapterStats';
+import { loadChapterStats, loadChapterProgress, ChapterStats as ChapterStatsType, saveChapterProgress, getDifficultyPreference, getLevelsCompleted } from '@/lib/game/chapterStats';
 import { isCheatActive } from '@/lib/game/cheats';
 import { useEffect, useState } from 'react';
 
@@ -81,11 +81,12 @@ export default function ChapterSelect() {
 
   const allUnlocked = areAllChaptersUnlocked();
 
-  const totalLevelsCompleted = Object.values(chapterStats).reduce(
-    (sum, stat) => sum + (stat?.levelsCompleted || 0),
+  const chapterStatList = Object.values(chapterStats) as ChapterStatsType[];
+  const totalLevelsCompleted = chapterStatList.reduce(
+    (sum, stat) => sum + getLevelsCompleted(stat),
     0
   );
-  const totalChaptersCompleted = Object.values(chapterStats).filter(
+  const totalChaptersCompleted = chapterStatList.filter(
     (stat) => stat?.completed
   ).length;
 

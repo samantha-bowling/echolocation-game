@@ -36,7 +36,7 @@ export const TUTORIAL_STEPS: Record<TutorialStep, {
   },
   'interpret-sound': {
     title: 'Reading Audio Cues 👂',
-    description: 'Listen carefully! The game uses binaural 3D audio with HRTF to help you locate targets. LEFT/RIGHT tells you horizontal position, PITCH indicates direction (higher pitch = target ABOVE where you pinged, lower pitch = target BELOW), and VOLUME shows distance. With headphones, you can also sense depth and direction naturally.',
+    description: 'Listen carefully! The game uses binaural 3D audio with HRTF to help you locate targets. Every cue is relative to where you pinged: LEFT/RIGHT tells you which side of your ping the target is on, PITCH tells you up or down (higher pitch = target ABOVE where you pinged, lower pitch = target BELOW), and VOLUME shows distance. With headphones, you can also sense depth and direction naturally.',
     action: 'Got it',
   },
   'audio-cues': {

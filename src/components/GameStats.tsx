@@ -1,3 +1,4 @@
+import { getBoonIcon } from './boonIcons';
 import { Radio, Volume2, Shield, Zap } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
@@ -137,7 +138,10 @@ export function GameStats({
                 {/* Active Boon Indicator */}
                 {activeBoon && (
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <span className="text-lg">{activeBoon.icon}</span>
+                    {(() => {
+                      const BoonIcon = getBoonIcon(activeBoon.icon);
+                      return <BoonIcon className="w-4 h-4 text-primary" aria-hidden="true" />;
+                    })()}
                     <span>
                       <span className="text-foreground font-medium">{activeBoon.name}</span>
                     </span>

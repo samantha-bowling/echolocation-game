@@ -5,22 +5,34 @@
 
 import { CustomGameConfig } from './customConfig';
 import { Position, Target } from './coords';
-import { GamePhase } from '@/hooks/useGamePhase';
+import type { GamePhase } from '@/hooks/useGamePhase';
+import type { StoredPing } from '@/hooks/usePingSystem';
+import type { ScoreResult } from './scoring';
+
+export interface CustomRoundScore {
+  total: number;
+  proximity: number;
+  pingsUsed: number;
+  hasWon: boolean;
+}
+
+/** Score for the latest round, plus whether it met the win condition. */
+export type CustomRoundResult = ScoreResult & { hasWon: boolean; proximity: number };
 
 export interface CustomGameSession {
   config: CustomGameConfig;
   gameState: 'playing' | 'round-transition' | 'summary';
   currentRound: number;
-  roundScores: any[];
+  roundScores: CustomRoundScore[];
   target: Target;
-  pingHistory: any[];
+  pingHistory: StoredPing[];
   finalGuess: Position | null;
   pingsUsed: number;
   elapsedTime: number;
   finalTime: number | null;
   targetMoveCount: number;
   gamePhase: GamePhase;
-  scoreResult: any | null;
+  scoreResult: CustomRoundResult | null;
   timestamp: number;
 }
 

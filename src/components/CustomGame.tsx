@@ -4,9 +4,8 @@ import { Pause, Radio, Settings as SettingsIcon, Check, Save, Users } from 'luci
 import { Button } from '@/components/ui/button';
 import { CustomGameConfig, DEFAULT_CUSTOM_CONFIG, getArenaDimensions } from '@/lib/game/customConfig';
 import { generateTargetPosition, getTargetCenter, Position, Target } from '@/lib/game/coords';
-import { calculateProximity } from '@/lib/game/distance';
+import { calculateRoundProximity } from '@/lib/game/distance';
 import { calculateCustomScore, checkWinCondition } from '@/lib/game/scoring';
-import { audioEngine } from '@/lib/audio/engine';
 import { PostRoundSummary } from './PostRoundSummary';
 import { GameCanvas } from './GameCanvas';
 import { GameStats } from './GameStats';
@@ -16,37 +15,43 @@ import { useGameTimer } from '@/hooks/useGameTimer';
 import { usePingSystem } from '@/hooks/usePingSystem';
 import { useGamePhase } from '@/hooks/useGamePhase';
 import { useHintSystem } from '@/hooks/useHintSystem';
+import { useArenaSize } from '@/hooks/useArenaSize';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useGameAudio } from '@/hooks/useGameAudio';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { cn } from '@/lib/utils';
 import { getSaveSlot, updateSaveSlot, createSaveSlot, deleteSaveSlot, autoGenerateSlotName } from '@/lib/game/saveSlotManager';
-import { CustomGameSession } from '@/lib/game/customSession';
+import { CustomGameSession, type CustomRoundResult } from '@/lib/game/customSession';
 import { sessionSyncManager } from '@/lib/game/customSessionSync';
 import { toast } from '@/hooks/use-toast';
 
+interface LoadedCustomGame {
+  slotId: string;
+  config: CustomGameConfig;
+  session: CustomGameSession | null;
+}
+
+/**
+ * Loads (or creates) the save slot, then mounts the game with that session.
+ * The game view only mounts once the session is known, so its initial state
+ * comes from the save instead of defaults.
+ */
 export function CustomGame() {
   const location = useLocation();
   const navigate = useNavigate();
-  const isMobile = useIsMobile();
-  const canvasRef = useRef<HTMLDivElement>(null);
-  
-  // State for loading session
-  const [loading, setLoading] = useState(true);
-  const [resumedSession, setResumedSession] = useState<CustomGameSession | null>(null);
-  const [config, setConfig] = useState<CustomGameConfig>(DEFAULT_CUSTOM_CONFIG);
-  const [activeSlotId, setActiveSlotId] = useState<string>('');
-  
-  // Load or create session
+  const [loaded, setLoaded] = useState<LoadedCustomGame | null>(null);
+
   useEffect(() => {
+    let cancelled = false;
+
     const loadSession = async () => {
       const slotId = location.state?.slotId;
       const createNew = location.state?.createNewSlot;
-      
+
       if (createNew) {
-        // Create new slot with provided name
         const slotName = location.state?.slotName || await autoGenerateSlotName();
-        const gameConfig = location.state?.config || DEFAULT_CUSTOM_CONFIG;
-        
+        const gameConfig: CustomGameConfig = location.state?.config || DEFAULT_CUSTOM_CONFIG;
+
         const newSlot = await createSaveSlot(slotName, {
           config: gameConfig,
           currentRound: 1,
@@ -63,45 +68,78 @@ export function CustomGame() {
           gameState: 'playing',
           timestamp: Date.now(),
         });
-        
-        setActiveSlotId(newSlot.id);
-        setConfig(gameConfig);
+
+        if (!cancelled) setLoaded({ slotId: newSlot.id, config: gameConfig, session: null });
       } else if (slotId) {
-        // Load existing slot
         const slot = await getSaveSlot(slotId);
+        if (cancelled) return;
         if (slot) {
-          setActiveSlotId(slotId);
-          setResumedSession(slot.session);
-          setConfig(slot.session.config);
+          setLoaded({ slotId, config: slot.session.config, session: slot.session });
         } else {
-          toast({ 
-            title: 'Save Not Found', 
+          toast({
+            title: 'Save Not Found',
             description: 'This saved game no longer exists.',
-            variant: 'destructive' 
+            variant: 'destructive'
           });
           navigate('/custom');
-          return;
         }
       } else {
         // No slot specified - shouldn't happen, go back
         navigate('/custom');
-        return;
       }
-      
-      setLoading(false);
     };
+
     loadSession();
+    return () => {
+      cancelled = true;
+    };
   }, [location.state, navigate]);
 
-  const arenaSize = useMemo(() => {
-    const configSize = getArenaDimensions(config.arenaSize);
-    if (isMobile) {
-      const vw = Math.min(window.innerWidth - 32, 600);
-      const vh = Math.min(window.innerHeight - 400, vw * 0.75);
-      return { width: vw, height: vh };
-    }
-    return configSize;
-  }, [isMobile, config.arenaSize]);
+  if (!loaded) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="text-center space-y-3">
+          <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-muted-foreground">Loading game...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <CustomGameView
+      key={loaded.slotId}
+      slotId={loaded.slotId}
+      config={loaded.config}
+      resumedSession={loaded.session}
+    />
+  );
+}
+
+interface CustomGameViewProps {
+  slotId: string;
+  config: CustomGameConfig;
+  resumedSession: CustomGameSession | null;
+}
+
+/** True if a target fits inside the arena (saves made on a bigger screen may not). */
+function targetFits(target: Target | undefined, arena: { width: number; height: number }): target is Target {
+  return !!target
+    && target.position.x >= 0 && target.position.y >= 0
+    && target.position.x + target.size <= arena.width
+    && target.position.y + target.size <= arena.height;
+}
+
+function CustomGameView({ slotId: activeSlotId, config, resumedSession }: CustomGameViewProps) {
+  const navigate = useNavigate();
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const isMobile = useIsMobile();
+
+  const arenaSize = useArenaSize(getArenaDimensions(config.arenaSize));
+  useGameAudio(arenaSize);
+
+  // Only restore an in-progress round if its target fits this screen
+  const canRestoreRound = !!resumedSession && targetFits(resumedSession.target, arenaSize);
 
   const [gameState, setGameState] = useState<'playing' | 'round-transition' | 'summary'>(
     resumedSession?.gameState || 'playing'
@@ -110,10 +148,10 @@ export function CustomGame() {
   const [roundScores, setRoundScores] = useState<Array<{ total: number; proximity: number; pingsUsed: number; hasWon: boolean }>>(
     resumedSession?.roundScores || []
   );
-  const [target, setTarget] = useState(() => 
-    resumedSession?.target || generateTargetPosition(arenaSize, config.targetSize)
+  const [target, setTarget] = useState<Target>(() =>
+    canRestoreRound ? resumedSession!.target : generateTargetPosition(arenaSize, config.targetSize)
   );
-  const [scoreResult, setScoreResult] = useState<any>(resumedSession?.scoreResult || null);
+  const [scoreResult, setScoreResult] = useState<CustomRoundResult | null>(resumedSession?.scoreResult || null);
   const [targetMoveCount, setTargetMoveCount] = useState(resumedSession?.targetMoveCount || 0);
   const [showSummaryModal, setShowSummaryModal] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'idle'>('idle');
@@ -123,13 +161,20 @@ export function CustomGame() {
   // Throttling for auto-save
   const lastSaveTimeRef = useRef<number>(0);
   const SAVE_THROTTLE_MS = 5000; // 5 seconds (increased from 2s)
+  const trailingSaveRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestSaveRef = useRef<() => void>(() => {});
 
-  const { gamePhase, finalGuess, setFinalGuess, handlePlaceFinalGuess, handleRepositionGuess, handleGoBackToPinging, resetPhase } = useGamePhase();
+  const { gamePhase, finalGuess, setFinalGuess, restoreFinalGuess, handlePlaceFinalGuess, handleRepositionGuess, handleGoBackToPinging, resetPhase } = useGamePhase(
+    canRestoreRound ? { phase: resumedSession!.gamePhase, finalGuess: resumedSession!.finalGuess } : undefined
+  );
   const { elapsedTime, finalTime, resetTimer, startTimer } = useGameTimer({ 
     enabled: config.timerEnabled, 
     gamePhase,
     startOnFirstPing: true,
-    paused: isPaused
+    paused: isPaused,
+    initialElapsedSeconds: canRestoreRound && resumedSession!.pingHistory.length > 0 && resumedSession!.gameState === 'playing'
+      ? resumedSession!.elapsedTime
+      : 0,
   });
   
   const handleTargetMove = (newTarget: Target) => {
@@ -143,6 +188,7 @@ export function CustomGame() {
     target,
     config,
     replaysAvailable: config.pingReplaysEnabled ? (config.replaysCount === 0 ? -1 : config.replaysCount) : 0,
+    initialHistory: canRestoreRound ? resumedSession!.pingHistory : undefined,
     onTargetMove: handleTargetMove,
   });
 
@@ -152,33 +198,8 @@ export function CustomGame() {
     totalPings: config.pingsMode === 'unlimited' ? 10 : config.pingsCount,
     target,
     pingHistory,
+    arenaSize,
   });
-
-  // Initialize audio once on mount
-  useEffect(() => {
-    audioEngine.initialize(arenaSize.width, arenaSize.height);
-    
-    // Load saved audio preferences (global settings override config theme)
-    const savedTheme = localStorage.getItem('echo_audio_theme');
-    const savedVolume = localStorage.getItem('echo_volume');
-    
-    if (savedTheme) {
-      audioEngine.setTheme(savedTheme);
-    }
-    if (savedVolume) {
-      audioEngine.setVolume(parseInt(savedVolume) / 100);
-    }
-
-    // Cleanup on unmount
-    return () => {
-      audioEngine.cleanup();
-    };
-  }, []);
-
-  // Update dimensions when arena size changes (without re-initializing)
-  useEffect(() => {
-    audioEngine.updateDimensions(arenaSize.width, arenaSize.height);
-  }, [arenaSize.width, arenaSize.height]);
 
   // Multi-tab synchronization
   useEffect(() => {
@@ -204,7 +225,7 @@ export function CustomGame() {
       setCurrentRound(syncedSession.currentRound);
       setRoundScores(syncedSession.roundScores);
       setTarget(syncedSession.target);
-      setFinalGuess(syncedSession.finalGuess);
+      restoreFinalGuess(syncedSession.finalGuess);
       setTargetMoveCount(syncedSession.targetMoveCount);
       setScoreResult(syncedSession.scoreResult);
       
@@ -225,15 +246,24 @@ export function CustomGame() {
       unsubscribeSession();
       unsubscribeTabCount();
     };
-  }, [navigate]);
+  }, [navigate, restoreFinalGuess]);
 
   // Throttled save function
   const saveGameThrottled = useCallback(async () => {
     if (gameState === 'summary') return; // Don't save completed games
     
     const now = Date.now();
-    if (now - lastSaveTimeRef.current < SAVE_THROTTLE_MS) {
-      return; // Skip save if within throttle window
+    const sinceLastSave = now - lastSaveTimeRef.current;
+    if (sinceLastSave < SAVE_THROTTLE_MS) {
+      // Inside the throttle window: schedule one trailing save so the latest
+      // state is always written, even if nothing else changes afterwards.
+      if (trailingSaveRef.current === null) {
+        trailingSaveRef.current = setTimeout(() => {
+          trailingSaveRef.current = null;
+          latestSaveRef.current();
+        }, SAVE_THROTTLE_MS - sinceLastSave);
+      }
+      return;
     }
     
     lastSaveTimeRef.current = now;
@@ -274,27 +304,28 @@ export function CustomGame() {
     setTimeout(() => setSaveStatus('idle'), 2000);
   }, [config, gameState, currentRound, roundScores, target, pingHistory, finalGuess, pingsUsed, elapsedTime, finalTime, gamePhase, targetMoveCount, scoreResult, activeSlotId]);
 
+  latestSaveRef.current = saveGameThrottled;
+  useEffect(() => () => {
+    if (trailingSaveRef.current !== null) clearTimeout(trailingSaveRef.current);
+  }, []);
+
   // Auto-save session on critical state changes (throttled)
   useEffect(() => {
     saveGameThrottled();
   }, [config, gameState, currentRound, roundScores, target, pingHistory, finalGuess, pingsUsed, gamePhase, targetMoveCount, scoreResult, saveGameThrottled]);
 
-  // Show toast on successful resume
+  // On resume: confirm, and reopen the summary if we stopped between rounds.
+  // resumedSession is fixed for this component's lifetime, so this runs once.
   useEffect(() => {
-    if (resumedSession) {
-      toast({
-        title: 'Game Resumed',
-        description: `Continuing from Round ${resumedSession.currentRound}`,
-      });
-    }
-  }, []);
-
-  // Auto-show summary modal when resuming during round-transition
-  useEffect(() => {
-    if (resumedSession && gameState === 'round-transition' && scoreResult) {
+    if (!resumedSession) return;
+    toast({
+      title: 'Game Resumed',
+      description: `Continuing from Round ${resumedSession.currentRound}`,
+    });
+    if (resumedSession.gameState === 'round-transition' && resumedSession.scoreResult) {
       setShowSummaryModal(true);
     }
-  }, []); // Only run on mount
+  }, [resumedSession]);
 
   // Save on page unload/refresh (synchronous fallback to localStorage)
   useEffect(() => {
@@ -334,7 +365,8 @@ export function CustomGame() {
     if (gameState === 'summary') return;
     if (gameState === 'round-transition') return; // Still block clicks during transition
     
-    const rect = e.currentTarget.getBoundingClientRect();
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
     const clickPos: Position = {
       x: e.clientX - rect.left,
       y: e.clientY - rect.top,
@@ -342,7 +374,8 @@ export function CustomGame() {
 
     if (gamePhase === 'pinging') {
       const isFirstPing = pingsUsed === 0;
-      handlePing(clickPos);
+      const fired = handlePing(clickPos);
+      if (!fired) return;
       
       // Start timer on first ping (if timer is enabled)
       if (isFirstPing && config.timerEnabled) {
@@ -357,7 +390,7 @@ export function CustomGame() {
     if (!finalGuess) return;
     
     const targetCenter = getTargetCenter(target);
-    const proximity = calculateProximity(finalGuess, targetCenter, Math.sqrt(arenaSize.width ** 2 + arenaSize.height ** 2) * 0.7);
+    const proximity = calculateRoundProximity(finalGuess, targetCenter, target.size, arenaSize);
     const totalPings = config.pingsMode === 'unlimited' ? 10 : config.pingsCount;
     const score = calculateCustomScore(
       proximity, 
@@ -369,7 +402,7 @@ export function CustomGame() {
     
     // Check win condition
     const hasWon = config.winCondition && config.winCondition.type !== 'none'
-      ? checkWinCondition(proximity, pingsUsed, finalTime ?? elapsedTime, score.total, config.winCondition as any)
+      ? checkWinCondition(proximity, pingsUsed, finalTime ?? elapsedTime, score.total, config.winCondition)
       : true;
     
     setScoreResult({ ...score, hasWon, proximity });
@@ -518,6 +551,13 @@ export function CustomGame() {
     });
   }, [config, gameState, currentRound, roundScores, target, pingHistory, finalGuess, pingsUsed, elapsedTime, finalTime, gamePhase, targetMoveCount, scoreResult, activeSlotId]);
 
+  // Clear the save once the whole game is finished
+  useEffect(() => {
+    if (gameState !== 'summary') return;
+    deleteSaveSlot(activeSlotId);
+    sessionSyncManager.broadcastSessionClear();
+  }, [gameState, activeSlotId]);
+
   // Keyboard shortcuts
   useKeyboardShortcuts({
     'escape': () => {
@@ -542,23 +582,7 @@ export function CustomGame() {
     },
   }, !isPaused);
 
-  // Show loading state while session loads
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="text-center space-y-3">
-          <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-muted-foreground">Loading game...</p>
-        </div>
-      </div>
-    );
-  }
-
   if (gameState === 'summary' && scoreResult) {
-    // Clear session when game is complete
-    deleteSaveSlot(activeSlotId);
-    sessionSyncManager.broadcastSessionClear();
-    
     const totalScore = roundScores.reduce((sum, s) => sum + s.total, 0);
     
     return (

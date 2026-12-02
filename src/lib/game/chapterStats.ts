@@ -1,3 +1,5 @@
+import { PROGRESSION_RANKS } from './scoring';
+
 // Cache layer
 let statsCache: ChapterStatsMap | null = null;
 let progressCache: ChapterProgress | null = null;
@@ -50,14 +52,29 @@ export function loadChapterStats(): ChapterStatsMap {
   const stored = localStorage.getItem('echo_chapter_stats');
   if (stored) {
     try {
-      statsCache = JSON.parse(stored);
+      const parsed: ChapterStatsMap = JSON.parse(stored);
+      statsCache = parsed;
       cacheTimestamp = now;
-      return statsCache;
+      return parsed;
     } catch {
       return {};
     }
   }
   return {};
+}
+
+/** Chapter ids whose final level has been cleared (on either difficulty). */
+export function getCompletedChapterIds(stats: ChapterStatsMap): number[] {
+  return Object.entries(stats)
+    .filter(([, stat]) => stat?.completed)
+    .map(([id]) => Number(id))
+    .sort((a, b) => a - b);
+}
+
+/** Highest level cleared in a chapter across both difficulties (0-10). */
+export function getLevelsCompleted(stat: ChapterStats | undefined): number {
+  if (!stat) return 0;
+  return Math.max(stat.normal?.levelsCompleted ?? 0, stat.challenge?.levelsCompleted ?? 0);
 }
 
 export function saveChapterStats(stats: ChapterStatsMap) {
@@ -77,9 +94,10 @@ export function loadChapterProgress(): ChapterProgress {
   const stored = localStorage.getItem('echo_chapter_progress');
   if (stored) {
     try {
-      progressCache = JSON.parse(stored);
+      const parsed: ChapterProgress = JSON.parse(stored);
+      progressCache = parsed;
       cacheTimestamp = now;
-      return progressCache;
+      return parsed;
     } catch {
       return {};
     }
@@ -148,7 +166,7 @@ export function updateChapterStats(
   difficultyStats.totalAttempts++;
   
   // Check if this was a successful attempt (B rank or better)
-  const progressionRanks = ['SS', 'S+', 'S', 'S-', 'A+', 'A', 'A-', 'B+', 'B'];
+  const progressionRanks = PROGRESSION_RANKS;
   const isSuccess = progressionRanks.includes(rank);
   
   if (isSuccess) {

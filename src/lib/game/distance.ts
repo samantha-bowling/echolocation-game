@@ -52,3 +52,28 @@ export function calculateProximity(
   const proximity = Math.max(0, 100 - (distance / maxDistance) * 100);
   return Math.round(proximity);
 }
+
+export interface ProximityModifiers {
+  /** Widens the falloff range: >1 means distant guesses lose points more slowly. */
+  proximityMultiplier?: number;
+  /** Forgives distance near the target: (multiplier - 1) x target radius counts as a direct hit. */
+  radiusMultiplier?: number;
+}
+
+/**
+ * Score-facing proximity (0-100) for a final guess, including boon modifiers.
+ * The base falloff range is 70% of the arena diagonal.
+ */
+export function calculateRoundProximity(
+  guess: Position,
+  targetCenter: Position,
+  targetSize: number,
+  arena: { width: number; height: number },
+  modifiers: ProximityModifiers = {}
+): number {
+  const { proximityMultiplier = 1, radiusMultiplier = 1 } = modifiers;
+  const maxDistance = Math.sqrt(arena.width ** 2 + arena.height ** 2) * 0.7 * proximityMultiplier;
+  const forgiveness = Math.max(0, radiusMultiplier - 1) * (targetSize / 2);
+  const distance = Math.max(0, calculateDistance(guess, targetCenter) - forgiveness);
+  return Math.round(Math.max(0, 100 - (distance / maxDistance) * 100));
+}

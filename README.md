@@ -6,7 +6,7 @@ An audio-first minimal browser game where you find hidden boxes using only sound
 
 - **Classic Mode**: Progress through levels with increasing difficulty
 - **Custom Mode**: Configure your own challenge settings
-- **Binaural 3D Audio**: Uses Web Audio API with HRTF for true spatial positioning
+- **Binaural 3D Audio**: Uses Web Audio API with HRTF; each ping sounds from the target's direction relative to where you clicked
 - **Boon System**: Unlock and use power-ups to help your echolocation
 - **Score & Rank**: Transparent scoring based on accuracy, speed, and efficiency
 
@@ -31,8 +31,8 @@ Built on the **ECHOLOCATION** design system featuring:
 - Vite
 - TailwindCSS + shadcn/ui
 - Web Audio API
-- Framer Motion
 - React Router
+- Vitest
 
 ## 🎵 Binaural Sound Themes
 
@@ -47,6 +47,15 @@ All themes use true 3D spatial positioning:
 ```bash
 npm install
 npm run dev
+```
+
+Checks (also run in CI on every pull request):
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run build
 ```
 
 ## 📝 Future Features

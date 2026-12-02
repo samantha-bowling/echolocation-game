@@ -8,7 +8,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { ArrowLeft, Target } from 'lucide-react';
-import { generateTargetPosition, getTargetCenter, Position } from '@/lib/game/coords';
+import { generateTargetPosition, getTargetCenter, Position, type Target as TargetShape } from '@/lib/game/coords';
 import { audioEngine } from '@/lib/audio/engine';
 import { GameCanvas } from './GameCanvas';
 import { GameStats } from './GameStats';
@@ -26,13 +26,30 @@ import { usePingSystem } from '@/hooks/usePingSystem';
 import { useGamePhase } from '@/hooks/useGamePhase';
 import { useHintSystem } from '@/hooks/useHintSystem';
 import { calculateScore } from '@/lib/game/scoring';
-import { calculateProximity } from '@/lib/game/distance';
-import { useIsMobile } from '@/hooks/use-mobile';
+import { calculateRoundProximity } from '@/lib/game/distance';
+import { useArenaSize } from '@/hooks/useArenaSize';
+import { useGameAudio } from '@/hooks/useGameAudio';
+
+// Demo ping positions in relative (0-1) coordinates around a target at the
+// arena center. Labels describe where the TARGET is relative to the ping,
+// which is what the player hears: sound comes from the target's direction.
+const DEMO_PINGS_RELATIVE = [
+  // Core positions (isolated cues)
+  { id: 'left-close', relX: 0.375, relY: 0.5, label: 'TARGET RIGHT & CLOSE', description: 'Loud, right speaker' },
+  { id: 'right-far', relX: 0.875, relY: 0.5, label: 'TARGET LEFT & FAR', description: 'Quiet, left speaker' },
+  { id: 'center-top', relX: 0.5, relY: 0.75, label: 'TARGET ABOVE', description: 'Higher pitch' },
+  { id: 'center-bottom', relX: 0.5, relY: 0.25, label: 'TARGET BELOW', description: 'Lower pitch' },
+
+  // Combination positions (teaching how cues combine)
+  { id: 'top-left', relX: 0.375, relY: 0.25, label: 'TARGET BELOW-RIGHT', description: 'Right speaker, lower pitch, medium volume' },
+  { id: 'top-right-far', relX: 0.8125, relY: 0.25, label: 'TARGET BELOW-LEFT & FAR', description: 'Left speaker, lower pitch, quieter' },
+  { id: 'bottom-left-close', relX: 0.4, relY: 0.75, label: 'TARGET ABOVE-RIGHT & CLOSE', description: 'Right speaker, higher pitch, louder' },
+  { id: 'bottom-right', relX: 0.75, relY: 0.75, label: 'TARGET ABOVE-LEFT', description: 'Left speaker, higher pitch, medium volume' },
+];
 
 export function TutorialGame() {
   const navigate = useNavigate();
   const canvasRef = useRef<HTMLDivElement>(null);
-  const isMobile = useIsMobile();
 
   const [tutorialState, setTutorialState] = useState<{
     currentStep: TutorialStep;
@@ -51,17 +68,11 @@ export function TutorialGame() {
   const [isModalMinimized, setIsModalMinimized] = useState(false);
 
   // Responsive arena sizing
-  const arenaSize = useMemo(() => {
-    if (isMobile) {
-      const vw = Math.min(window.innerWidth - 32, 600);
-      const vh = Math.min(window.innerHeight - 400, vw * 0.75);
-      return { width: vw, height: vh };
-    }
-    return { width: 800, height: 600 };
-  }, [isMobile]);
+  const arenaSize = useArenaSize();
+  useGameAudio(arenaSize);
 
   // Generate target with responsive arena size
-  const [target, setTarget] = useState<any>(null);
+  const [target, setTarget] = useState<TargetShape | null>(null);
   
   useEffect(() => {
     if (arenaSize.width > 0 && !target) {
@@ -75,24 +86,9 @@ export function TutorialGame() {
     y: arenaSize.height / 2
   }), [arenaSize]);
 
-  // Demo ping positions - using relative coordinates (0-1 scale) that scale with arena
-  const demoPingsRelative = [
-    // Core positions (isolated cues)
-    { id: 'left-close', relX: 0.375, relY: 0.5, label: 'LEFT & CLOSE', description: 'Loud, left speaker' },
-    { id: 'right-far', relX: 0.875, relY: 0.5, label: 'RIGHT & FAR', description: 'Quiet, right speaker' },
-    { id: 'center-top', relX: 0.5, relY: 0.75, label: 'TARGET ABOVE', description: 'Sound travels up, higher pitch' },
-    { id: 'center-bottom', relX: 0.5, relY: 0.25, label: 'TARGET BELOW', description: 'Sound travels down, lower pitch' },
-    
-    // Combination positions (teaching how cues combine)
-    { id: 'top-left', relX: 0.375, relY: 0.25, label: 'TOP-LEFT', description: 'Left speaker, lower pitch, medium volume' },
-    { id: 'top-right-far', relX: 0.8125, relY: 0.25, label: 'TOP-RIGHT & FAR', description: 'Right speaker, lower pitch, quieter' },
-    { id: 'bottom-left-close', relX: 0.4, relY: 0.75, label: 'BOTTOM-LEFT & CLOSE', description: 'Left speaker, higher pitch, louder' },
-    { id: 'bottom-right', relX: 0.75, relY: 0.75, label: 'BOTTOM-RIGHT', description: 'Right speaker, higher pitch, medium volume' },
-  ];
-
   // Calculate actual positions based on arena size
-  const demoPings = useMemo(() => 
-    demoPingsRelative.map(ping => ({
+  const demoPings = useMemo(() =>
+    DEMO_PINGS_RELATIVE.map(ping => ({
       ...ping,
       position: { x: ping.relX * arenaSize.width, y: ping.relY * arenaSize.height }
     })),
@@ -121,27 +117,8 @@ export function TutorialGame() {
     totalPings: 6,
     target,
     pingHistory,
+    arenaSize,
   });
-
-  useEffect(() => {
-    audioEngine.initialize(arenaSize.width, arenaSize.height);
-    
-    // Load saved audio preferences
-    const savedTheme = localStorage.getItem('echo_audio_theme');
-    const savedVolume = localStorage.getItem('echo_volume');
-    
-    if (savedTheme) {
-      audioEngine.setTheme(savedTheme);
-    }
-    if (savedVolume) {
-      audioEngine.setVolume(parseInt(savedVolume) / 100);
-    }
-
-    // Cleanup on unmount
-    return () => {
-      audioEngine.cleanup();
-    };
-  }, []);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -275,7 +252,6 @@ export function TutorialGame() {
     resetPings();
     resetTimer();
     resetPhase();
-    setFinalGuess(null);
     setDemoPingsExperienced(new Set());
   };
 
@@ -295,11 +271,7 @@ export function TutorialGame() {
 
   // Calculate actual score when on scoring step
   const actualProximity = finalGuess && target
-    ? calculateProximity(
-        finalGuess,
-        getTargetCenter(target),
-        Math.sqrt(arenaSize.width * arenaSize.width + arenaSize.height * arenaSize.height)
-      )
+    ? calculateRoundProximity(finalGuess, getTargetCenter(target), target.size, arenaSize)
     : null;
 
   const actualScore = tutorialState.currentStep === 'scoring' && finalGuess && actualProximity !== null
@@ -454,7 +426,6 @@ export function TutorialGame() {
               variant="outline"
               onClick={() => {
                 resetPhase();
-                setFinalGuess(null);
                 // Stay on current step - don't reset
               }}
             >

@@ -2,15 +2,15 @@ import { Trophy, Clock, Target, Zap, Lightbulb, Share2, Copy, Check, X, Volume2,
 import { Button } from '@/components/ui/button';
 import { InfoTooltip } from '@/components/InfoTooltip';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { getNextRankInfo, getPointsToNextRank, getProgressToNextRank, generateStrategicTips, getRankColor, RANK_THRESHOLDS, canProgressToNextLevel } from '@/lib/game/scoring';
+import { getRankColor, getRankThresholds, canProgressToNextLevel, generateStrategicTips, getRankFlavor, type ScoreResult } from '@/lib/game/scoring';
 import { CustomGameConfig, encodeConfigToShareCode } from '@/lib/game/customConfig';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import confetti from 'canvas-confetti';
 import { useCountUp } from '@/hooks/useCountUp';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 
 interface PostRoundSummaryProps {
-  score: any;
+  score: ScoreResult & { level?: number };
   proximity: number;
   pingsUsed: number;
   totalPings: number;
@@ -67,6 +67,9 @@ export function PostRoundSummary({
   const [copiedCode, setCopiedCode] = useState(false);
 
   const shareCode = isCustomGame && config ? encodeConfigToShareCode(config) : '';
+  // Pick a flavor line once per rank (getRankFlavor is random)
+  const flavorText = useMemo(() => getRankFlavor(score.rank), [score.rank]);
+  const isTimed = isCustomGame ? !!config?.timerEnabled : difficulty === 'challenge';
 
   // Confetti for SS rank
   useEffect(() => {
@@ -360,7 +363,7 @@ export function PostRoundSummary({
                 <TooltipContent side="top" className="max-w-xs">
                   <div className="space-y-1.5">
                     <p className="text-xs font-semibold mb-2">Rank Thresholds</p>
-                    {RANK_THRESHOLDS.map(({ rank, threshold }) => (
+                    {getRankThresholds(isCustomGame ? 'normal' : difficulty).map(({ rank, threshold }) => (
                       <div 
                         key={rank}
                         className={`flex justify-between text-xs ${
@@ -375,7 +378,7 @@ export function PostRoundSummary({
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
-            <p className="text-heading-2">{score.flavorText}</p>
+            <p className="text-heading-2">{flavorText}</p>
             <p className="text-muted-foreground">
               {success 
                 ? (isBossLevel ? `${score.rank} Rank - Boss Defeated!` : `${score.rank} Rank - Advancing to Next Level!`)
@@ -418,7 +421,7 @@ export function PostRoundSummary({
           <div className="flat-card text-center space-y-1">
             <Trophy className="w-6 h-6 mx-auto text-muted-foreground" />
             <p className="text-tiny text-muted-foreground">Bonus</p>
-            <p className="text-heading-2 font-mono">+{score.components.unusedPingBonus}</p>
+            <p className="text-heading-2 font-mono">+{score.components.pingEfficiencyBonus}</p>
           </div>
         </div>
 
@@ -523,7 +526,7 @@ export function PostRoundSummary({
 
         {/* Strategic Tips */}
         {(() => {
-          const tips = generateStrategicTips(score, proximity, pingsUsed, totalPings, timeElapsed);
+          const tips = generateStrategicTips(score, proximity, pingsUsed, totalPings, timeElapsed, isTimed);
           return tips.length > 0 ? (
             <div className="flat-card bg-muted/30 space-y-2">
               <p className="text-tiny text-muted-foreground uppercase tracking-wider flex items-center gap-2">

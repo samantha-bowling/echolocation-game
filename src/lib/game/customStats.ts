@@ -69,9 +69,10 @@ export function loadCustomStats(): CustomGameStats {
   try {
     const stored = localStorage.getItem(STATS_KEY);
     if (stored) {
-      statsCache = JSON.parse(stored);
+      const parsed: CustomGameStats = JSON.parse(stored);
+      statsCache = parsed;
       cacheTimestamp = now;
-      return statsCache;
+      return parsed;
     }
   } catch (e) {
     console.error('Failed to load custom stats:', e);
