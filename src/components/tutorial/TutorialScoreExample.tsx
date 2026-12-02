@@ -79,7 +79,7 @@ export function TutorialScoreExample() {
         <p>• <span className="font-medium">Conserve pings:</span> Unused pings increase your efficiency bonus (up to +200)</p>
         <p>• <span className="font-medium">Time Performance:</span> Fast times (&lt;15s) earn bonuses, 15-45s neutral zone, slow times (&gt;45s) get penalties</p>
         <p>• <span className="font-medium">Chapter Mechanics:</span> In Chapters 2+, master special mechanics for +100-200 bonus points</p>
-        <p>• <span className="font-medium">Boss Levels:</span> Level 10 of each chapter awards +150 bonus for A rank or better</p>
+        <p>• <span className="font-medium">Boss Levels:</span> Level 10 of each chapter has fewer pings and a smaller target, and needs an A rank or better to clear</p>
         <p>• <span className="font-medium">No Base Score:</span> Your performance is everything—accuracy is the foundation!</p>
         <p>• <span className="font-medium">Achieve B rank or better</span> (500+ points) to progress to the next level</p>
       </div>

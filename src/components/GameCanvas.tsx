@@ -41,6 +41,8 @@ export interface GameCanvasProps {
   realTargetDecoy?: Target;
   /** Phantom Sight boon: decoys render fainter than the real circle. */
   phantomsDimmed?: boolean;
+  /** Custom mode decoys are heard, not seen, until the round ends. */
+  decoysHiddenWhilePlaying?: boolean;
 }
 
 export const GameCanvas = memo(function GameCanvas({
@@ -65,6 +67,7 @@ export const GameCanvas = memo(function GameCanvas({
   chapter,
   realTargetDecoy,
   phantomsDimmed = false,
+  decoysHiddenWhilePlaying = false,
 }: GameCanvasProps) {
   const targetCenter = getTargetCenter(target);
   const [showRevealHint, setShowRevealHint] = useState(false);
@@ -111,6 +114,14 @@ export const GameCanvas = memo(function GameCanvas({
   }, [gameState, chapter]);
 
   const isPlaying = gameState !== 'summary' && gameState !== 'round-transition';
+
+  // Player's own "this one's fake" marks on decoy circles (reset each round)
+  const [crossedOut, setCrossedOut] = useState<string[]>([]);
+  useEffect(() => {
+    setCrossedOut([]);
+  }, [phantomTargets, realTargetDecoy]);
+  const toggleCrossedOut = (key: string) =>
+    setCrossedOut(prev => (prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]));
 
   // Real target's starting circle + phantoms, shuffled into a stable order
   const decoyCircles = [
@@ -229,21 +240,41 @@ export const GameCanvas = memo(function GameCanvas({
         )}
 
         {/* Phantom Targets - Show during gameplay */}
-        {isPlaying && decoyCircles.map((circle) => (
-          <div
-            key={circle.key}
-            className={cn(
-              "absolute rounded-full border-2 border-muted-foreground/20 bg-muted/10 animate-glitch",
-              circle.isPhantom && phantomsDimmed && "opacity-40"
-            )}
-            style={{
-              left: circle.target.position.x,
-              top: circle.target.position.y,
-              width: circle.target.size,
-              height: circle.target.size,
-            }}
-          />
-        ))}
+        {isPlaying && !decoysHiddenWhilePlaying && decoyCircles.map((circle) => {
+          const crossed = crossedOut.includes(circle.key);
+          return (
+            <div
+              key={circle.key}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                toggleCrossedOut(circle.key);
+              }}
+              title={crossed ? 'Crossed out. Right-click to restore' : 'Right-click to cross out'}
+              className={cn(
+                "absolute rounded-full border-2 border-muted-foreground/20 bg-muted/10 animate-glitch",
+                circle.isPhantom && phantomsDimmed && "opacity-40",
+                crossed && "opacity-50"
+              )}
+              style={{
+                left: circle.target.position.x,
+                top: circle.target.position.y,
+                width: circle.target.size,
+                height: circle.target.size,
+              }}
+            >
+              {crossed && (
+                <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" aria-hidden="true">
+                  <path d="M22 24 L78 76 M78 22 L24 78" stroke="hsl(var(--echo-warning))" strokeWidth="7" strokeLinecap="round" fill="none" />
+                </svg>
+              )}
+            </div>
+          );
+        })}
+        {isPlaying && !decoysHiddenWhilePlaying && decoyCircles.length > 0 && (
+          <div className="absolute left-3 bottom-3 text-xs text-muted-foreground bg-muted/70 px-2 py-1 rounded pointer-events-none">
+            Every contact answers. Right-click one to cross it out.
+          </div>
+        )}
 
         {/* Phantom Targets - Show with labels in summary */}
         {phantomTargets.length > 0 && !isPlaying && (

@@ -1,3 +1,5 @@
+import type { EchoTell } from '../audio/engine';
+
 export interface Position {
   x: number;
   y: number;
@@ -16,6 +18,8 @@ export interface GameBounds {
 export interface PhantomTarget extends Target {
   id: string;
   isReal: false;
+  /** How this decoy gives itself away when it answers a ping (silent if unset) */
+  tell?: EchoTell;
 }
 
 /**
