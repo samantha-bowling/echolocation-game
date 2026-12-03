@@ -91,7 +91,7 @@ export function CustomStats() {
         
         <div className="flat-card text-center space-y-2">
           <Target className="w-8 h-8 mx-auto text-echo-success" />
-          <p className="text-tiny text-muted-foreground">Best Proximity</p>
+          <p className="text-tiny text-muted-foreground">Best Accuracy</p>
           <p className="text-heading-1">{stats.bestProximity}%</p>
         </div>
         
@@ -199,7 +199,7 @@ export function CustomStats() {
               <tr className="text-left text-tiny text-muted-foreground">
                 <th className="pb-3 pr-4">Date</th>
                 <th className="pb-3 pr-4">Score</th>
-                <th className="pb-3 pr-4">Proximity</th>
+                <th className="pb-3 pr-4">Accuracy</th>
                 <th className="pb-3 pr-4">Pings</th>
                 <th className="pb-3 pr-4">Time</th>
                 <th className="pb-3">Result</th>

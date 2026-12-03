@@ -26,7 +26,7 @@ import { usePingSystem } from '@/hooks/usePingSystem';
 import { useGamePhase } from '@/hooks/useGamePhase';
 import { useHintSystem } from '@/hooks/useHintSystem';
 import { calculateScore } from '@/lib/game/scoring';
-import { calculateRoundProximity } from '@/lib/game/distance';
+import { measureGuess } from '@/lib/game/distance';
 import { useArenaSize } from '@/hooks/useArenaSize';
 import { useGameAudio } from '@/hooks/useGameAudio';
 
@@ -270,21 +270,19 @@ export function TutorialGame() {
   };
 
   // Calculate actual score when on scoring step
-  const actualProximity = finalGuess && target
-    ? calculateRoundProximity(finalGuess, getTargetCenter(target), target.size, arenaSize)
+  const actualGuess = finalGuess && target
+    ? measureGuess(finalGuess, getTargetCenter(target), target.size)
     : null;
+  const actualProximity = actualGuess ? actualGuess.accuracy : null;
 
-  const actualScore = tutorialState.currentStep === 'scoring' && finalGuess && actualProximity !== null
-    ? calculateScore(
-        actualProximity, // proximity 0-100
-        pingHistory.length, // pingsUsed
-        6, // totalPings
-        finalTime || elapsedTime, // timeSeconds
-        1, // chapter (tutorial is like chapter 1)
-        tutorialState.replaysUsed, // replaysUsed
-        undefined, // replaysAvailable (tutorial has unlimited replays)
-        false // hintUsed (tutorial doesn't penalize hints)
-      )
+  // The tutorial has 6 pings and unlimited replays, and doesn't score time
+  const actualScore = tutorialState.currentStep === 'scoring' && actualGuess
+    ? calculateScore(actualGuess, {
+        pingsUsed: pingHistory.length,
+        totalPings: 6,
+        timeSeconds: finalTime || elapsedTime,
+        replaysUsed: tutorialState.replaysUsed,
+      })
     : null;
 
   // Loading guard while target is being generated

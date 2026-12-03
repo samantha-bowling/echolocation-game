@@ -29,7 +29,7 @@ export const BOONS: Boon[] = [
   {
     id: 'sharper_ears',
     name: 'Sharper Ears',
-    description: 'Increase proximity detection range by 15%',
+    description: 'Near misses lose points 15% more slowly',
     unlockChapter: 1,
     icon: 'Ear',
     effect: { proximityMultiplier: 1.15 },
@@ -37,7 +37,7 @@ export const BOONS: Boon[] = [
   {
     id: 'wide_net',
     name: 'Wide Net',
-    description: 'Success radius increased by 20%',
+    description: 'The contact counts as 20% bigger when you guess',
     unlockChapter: 1,
     icon: 'Target',
     effect: { radiusMultiplier: 1.2 },
@@ -53,7 +53,7 @@ export const BOONS: Boon[] = [
   {
     id: 'keen_focus',
     name: 'Keen Focus',
-    description: 'Gain +1 ping and 10% better accuracy',
+    description: 'Gain +1 ping, and the contact counts as 10% bigger',
     unlockChapter: 1,
     icon: 'Crosshair',
     effect: { extraPings: 1, radiusMultiplier: 1.1 },
@@ -61,7 +61,7 @@ export const BOONS: Boon[] = [
   {
     id: 'steady_hand',
     name: 'Steady Hand',
-    description: 'Final guess placement is 25% more forgiving',
+    description: 'The contact counts as 25% bigger when you guess',
     unlockChapter: 1,
     icon: 'Hand',
     effect: { radiusMultiplier: 1.25 },
@@ -129,7 +129,7 @@ export const BOONS: Boon[] = [
   {
     id: 'beginners_luck',
     name: "Beginner's Luck",
-    description: 'Success radius increased by 30% for shrinking targets',
+    description: 'Shrinking contacts count as 30% bigger when you guess',
     unlockChapter: 1,
     icon: 'Sparkles',
     effect: { radiusMultiplier: 1.3, radiusMechanics: ['shrinking_target', 'combined_challenge'] },
@@ -137,7 +137,7 @@ export const BOONS: Boon[] = [
   {
     id: 'safety_net',
     name: 'Safety Net',
-    description: 'Gain 2 replays and 15% better accuracy',
+    description: 'Gain 2 replays, and the contact counts as 15% bigger',
     unlockChapter: 1,
     icon: 'Shield',
     effect: { extraReplays: 2, radiusMultiplier: 1.15 },
