@@ -74,8 +74,6 @@ function loadActiveBoons(): string[] {
 
 interface RoundSetup {
   target: Target;
-  /** Where the real target started; drawn as one of the decoys in phantom chapters. */
-  initialTarget: Target;
   phantoms: PhantomTarget[];
 }
 
@@ -84,7 +82,6 @@ function createRound(level: number, arena: { width: number; height: number }): R
   const target = generateTargetPosition(arena, getLevelConfig(chapter, level).targetSize);
   return {
     target,
-    initialTarget: target,
     phantoms: createPhantomsForChapter(getChapterConfig(chapter), arena, target, level),
   };
 }
@@ -133,7 +130,6 @@ export function ClassicGame() {
 
   const [initialRound] = useState(() => createRound(level, arenaSize));
   const [target, setTarget] = useState<Target>(initialRound.target);
-  const [roundStartTarget, setRoundStartTarget] = useState<Target>(initialRound.initialTarget);
   const [phantomTargets, setPhantomTargets] = useState<PhantomTarget[]>(initialRound.phantoms);
   const [targetMoveHistory, setTargetMoveHistory] = useState<Position[]>([]);
 
@@ -204,7 +200,6 @@ export function ClassicGame() {
   const startRound = useCallback((roundLevel: number) => {
     const round = createRound(roundLevel, arenaSize);
     setTarget(round.target);
-    setRoundStartTarget(round.initialTarget);
     setPhantomTargets(round.phantoms);
     setTargetMoveHistory([]);
     resetPings();
@@ -522,8 +517,7 @@ export function ClassicGame() {
               replaysRemaining={replaysRemaining}
               replaysUsed={replaysUsed}
               chapter={chapter}
-              realTargetDecoy={phantomTargets.length > 0 ? roundStartTarget : undefined}
-              phantomsDimmed={boonEffects.phantomVisibility}
+              revealDecoys={boonEffects.phantomVisibility}
               showTargetMovementIndicator={boonEffects.showTrail}
               targetMoveCount={targetMoveHistory.length}
             />

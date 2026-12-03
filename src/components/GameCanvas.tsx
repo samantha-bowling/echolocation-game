@@ -36,14 +36,10 @@ export interface GameCanvasProps {
   canvasRef: React.RefObject<HTMLDivElement>;
   chapter?: number; // Classic mode chapter (undefined for Custom/Tutorial)
   /**
-   * Phantom chapters: where the real target started, drawn exactly like the
-   * decoys so the player sees N+1 identical circles and must listen.
+   * Decoys are heard, not seen, while playing. The Phantom Sight boon shows
+   * where they are (never the real target).
    */
-  realTargetDecoy?: Target;
-  /** Phantom Sight boon: decoys render fainter than the real circle. */
-  phantomsDimmed?: boolean;
-  /** Custom mode decoys are heard, not seen, until the round ends. */
-  decoysHiddenWhilePlaying?: boolean;
+  revealDecoys?: boolean;
 }
 
 export const GameCanvas = memo(function GameCanvas({
@@ -66,9 +62,7 @@ export const GameCanvas = memo(function GameCanvas({
   replaysUsed,
   canvasRef,
   chapter,
-  realTargetDecoy,
-  phantomsDimmed = false,
-  decoysHiddenWhilePlaying = false,
+  revealDecoys = false,
 }: GameCanvasProps) {
   const targetCenter = getTargetCenter(target);
   const [showRevealHint, setShowRevealHint] = useState(false);
@@ -115,22 +109,6 @@ export const GameCanvas = memo(function GameCanvas({
   }, [gameState, chapter]);
 
   const isPlaying = gameState !== 'summary' && gameState !== 'round-transition';
-
-  // Player's own "this one's fake" marks on decoy circles (reset each round)
-  const [crossedOut, setCrossedOut] = useState<string[]>([]);
-  useEffect(() => {
-    setCrossedOut([]);
-  }, [phantomTargets, realTargetDecoy]);
-  const toggleCrossedOut = (key: string) =>
-    setCrossedOut(prev => (prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]));
-
-  // Real target's starting circle + phantoms, shuffled into a stable order
-  const decoyCircles = [
-    ...phantomTargets.map(p => ({ key: p.id, target: p as Target, isPhantom: true })),
-    ...(realTargetDecoy && phantomTargets.length > 0
-      ? [{ key: 'real-decoy', target: realTargetDecoy, isPhantom: false }]
-      : []),
-  ].sort((a, b) => a.target.position.x - b.target.position.x);
 
   // Direction of the most recent drift (degrees, 0 = right)
   const lastDriftAngle = targetMoveHistory.length > 0
@@ -225,43 +203,22 @@ export const GameCanvas = memo(function GameCanvas({
           </svg>
         )}
 
-        {/* Contacts during play: decoys plus the real target's starting circle, all identical */}
-        {isPlaying && !decoysHiddenWhilePlaying && decoyCircles.map((circle) => {
-          const crossed = crossedOut.includes(circle.key);
-          return (
-            <div
-              key={circle.key}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                toggleCrossedOut(circle.key);
-              }}
-              title={crossed ? 'Crossed out. Right-click to restore' : 'Right-click to cross out'}
-              className={cn(
-                "absolute rounded-full border-[1.5px] border-dashed border-sonar-phosphor/50 animate-glitch",
-                circle.isPhantom && phantomsDimmed && "opacity-40",
-                crossed && "opacity-60"
-              )}
-              style={{
-                left: circle.target.position.x,
-                top: circle.target.position.y,
-                width: circle.target.size,
-                height: circle.target.size,
-                boxShadow: '0 0 10px rgb(var(--sonar-phosphor) / 0.2)',
-              }}
-            >
-              {crossed && (
-                <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" aria-hidden="true" style={greaseFilter}>
-                  <path d="M22 24 L78 76 M78 22 L24 78" stroke="#F0E2A0" strokeOpacity="0.9" strokeWidth="7" strokeLinecap="round" fill="none" />
-                </svg>
-              )}
-            </div>
-          );
-        })}
-        {isPlaying && !decoysHiddenWhilePlaying && decoyCircles.length > 0 && (
-          <div className="absolute left-5 bottom-4 z-10 font-marker text-base text-sonar-grease/80 pointer-events-none" style={greaseFilter}>
-            every contact answers · right-click to cross out
+        {/* Phantom Sight boon: shows where the decoys are while playing (never the real target) */}
+        {isPlaying && revealDecoys && phantomTargets.map((phantom) => (
+          <div
+            key={phantom.id}
+            className="absolute rounded-full border-[1.5px] border-dashed border-sonar-phosphor/40 pointer-events-none"
+            style={{
+              left: phantom.position.x,
+              top: phantom.position.y,
+              width: phantom.size,
+              height: phantom.size,
+              boxShadow: '0 0 10px rgb(var(--sonar-phosphor) / 0.15)',
+            }}
+          >
+            <span className="absolute left-1/2 -translate-x-1/2 -top-6 font-crt text-base sonar-phosphor-text opacity-60">DECOY</span>
           </div>
-        )}
+        ))}
 
         {/* Decoys and the real target, labeled after the round */}
         {phantomTargets.length > 0 && !isPlaying && (

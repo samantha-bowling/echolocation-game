@@ -113,7 +113,7 @@ export const BOONS: Boon[] = [
   {
     id: 'phantom_sight',
     name: 'Phantom Sight',
-    description: 'Phantom targets become slightly translucent',
+    description: 'Shows where the decoys are hiding (but not the real contact)',
     unlockChapter: 1,
     icon: 'Eye',
     effect: { phantomVisibility: true },

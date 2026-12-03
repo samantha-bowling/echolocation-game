@@ -43,18 +43,18 @@ export function ChapterIntro({ chapter, onClose }: ChapterIntroProps) {
       case 'phantom_targets':
         return {
           title: 'Phantom Echoes',
-          description: 'Decoys answer your pings too. Listen for the one that rings true.',
+          description: 'Hidden decoys answer your pings too. Listen for the one that rings true.',
           icon: '👻',
-          gameplayImpact: `You will see ${(chapter.mechanicDetails?.phantomCount || 2) + 1} identical contacts, but only ONE is real. Every ping brings back an echo from each of them. Decoys give themselves away: early on they're dry (no echo tail), then their tail cuts off after one faint echo, then they're pitched slightly flat, and the boss's decoys sound right but arrive late.`,
-          strategyTip: 'Ping from different spots so the echoes arrive at different times, then listen to each one: does it ring out, or stop short? Right-click a contact to cross it out once you\'re sure it\'s fake.',
+          gameplayImpact: `${chapter.mechanicDetails?.phantomCount || 2} hidden decoys share the water with the real target, and you can't see any of them. Every ping brings back an echo from each contact. Decoys give themselves away: early on they're dry (no echo tail), then their tail cuts off after one faint echo, then they're pitched slightly flat, and the boss's decoys sound right but arrive late.`,
+          strategyTip: 'Ping from different spots so the echoes arrive at different times, then listen to each one: does it ring out, or stop short?',
         };
       case 'combined_challenge':
         return {
           title: 'Ultimate Challenge',
           description: 'All mechanics combined! Shrinking, moving, and phantom targets.',
           icon: '⚡',
-          gameplayImpact: `The target shrinks by ${chapter.mechanicDetails?.shrinkAmount || 3}px per ping AND moves ${chapter.mechanicDetails?.moveDistance || 30}px in a random direction after each ping, AND ${chapter.mechanicDetails?.phantomCount || 2} decoys answer every ping, pitched flat or arriving late. The visible circles only show where the real target started. This is the ultimate test: you must track a moving target that is getting smaller while ignoring visual distractions and relying purely on audio feedback.`,
-          strategyTip: 'This requires mastery of all previous strategies. Eliminate phantom targets first by testing each visible circle with audio. Then track the movement of the real target while accounting for its shrinking size. Use every ping efficiently—you have very limited resources for an extremely complex challenge.',
+          gameplayImpact: `The target shrinks by ${chapter.mechanicDetails?.shrinkAmount || 3}px per ping AND moves ${chapter.mechanicDetails?.moveDistance || 30}px in a random direction after each ping, AND ${chapter.mechanicDetails?.phantomCount || 2} hidden decoys answer every ping, pitched flat or arriving late. This is the ultimate test: you must track a moving target that is getting smaller while ignoring visual distractions and relying purely on audio feedback.`,
+          strategyTip: 'This requires mastery of all previous strategies. Pick out the decoy echoes first: flat, or arriving late. Then track the movement of the real target while accounting for its shrinking size. Use every ping efficiently—you have very limited resources for an extremely complex challenge.',
         };
       default:
         return {
