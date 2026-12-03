@@ -1,16 +1,12 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Pause, Lightbulb, BarChart3, Sparkles } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { generateTargetPosition, getTargetCenter, Position, PhantomTarget, Target } from '@/lib/game/coords';
 import { calculateRoundProximity } from '@/lib/game/distance';
 import { calculateScore, canProgressToNextLevel, ScoreResult } from '@/lib/game/scoring';
 import { getLevelConfig, getChapterFromLevel, getChapterConfig, createPhantomsForChapter } from '@/lib/game/chapters';
-import { PostRoundSummary } from './PostRoundSummary';
 import { ChapterIntro } from './ChapterIntro';
 import { ChapterComplete } from './ChapterComplete';
 import { GameCanvas } from './GameCanvas';
-import { GameStats } from './GameStats';
 import { BoonSelection } from './BoonSelection';
 import { PauseMenu } from './PauseMenu';
 import { useGameTimer } from '@/hooks/useGameTimer';
@@ -24,10 +20,23 @@ import { updateChapterStats, loadChapterStats, getSeenChapterIntros, saveChapter
 import { getUnlockedBoons, applyBoonEffects, NO_BOON_EFFECTS, getRandomBoonByArchetype, type Boon, getBoonById } from '@/lib/game/boons';
 import { isCheatActive } from '@/lib/game/cheats';
 import { cn } from '@/lib/utils';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { BezelFrame, BrassPlate, ConsoleModule, DymoLabel, JewelLamp, LitButton, NixieDisplay, OdometerDigits, RubberKey, TapeLabel, ToggleSwitch } from './sonar/ConsoleParts';
+import { ContactReport } from './sonar/ContactReport';
 
 const PROGRESS_KEY = 'echo_classic_progress';
 const RESET_KEY = 'echo_reset_classic';
 const ACTIVE_BOONS_KEY = 'echo_active_boons';
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** Elapsed seconds as mm:ss.t for the nixie tubes */
+function formatClock(seconds: number): string {
+  const s = Math.max(0, seconds);
+  const minutes = Math.floor(s / 60);
+  const rest = s - minutes * 60;
+  return `${pad2(minutes)}:${pad2(Math.floor(rest))}.${Math.floor((rest % 1) * 10)}`;
+}
 
 interface ClassicRoundResult {
   score: ScoreResult;
@@ -65,8 +74,6 @@ function loadActiveBoons(): string[] {
 
 interface RoundSetup {
   target: Target;
-  /** Where the real target started; drawn as one of the decoys in phantom chapters. */
-  initialTarget: Target;
   phantoms: PhantomTarget[];
 }
 
@@ -75,7 +82,6 @@ function createRound(level: number, arena: { width: number; height: number }): R
   const target = generateTargetPosition(arena, getLevelConfig(chapter, level).targetSize);
   return {
     target,
-    initialTarget: target,
     phantoms: createPhantomsForChapter(getChapterConfig(chapter), arena, target, level),
   };
 }
@@ -91,7 +97,9 @@ function rollBoonChoices(exclude: string[]) {
 export function ClassicGame() {
   const navigate = useNavigate();
   const canvasRef = useRef<HTMLDivElement>(null);
-  const arenaSize = useArenaSize();
+  const isMobile = useIsMobile();
+  // Leave room for the page padding and the scope's bezel on phones
+  const arenaSize = useArenaSize(undefined, 56);
   useGameAudio(arenaSize);
 
   const [level, setLevel] = useState(loadInitialLevel);
@@ -104,7 +112,6 @@ export function ClassicGame() {
   const [showChapterIntro, setShowChapterIntro] = useState(false);
   const [showChapterComplete, setShowChapterComplete] = useState(false);
   const [chapterTransition, setChapterTransition] = useState<string | null>(null);
-  const [showSummaryModal, setShowSummaryModal] = useState(true);
   const [showBoonSelection, setShowBoonSelection] = useState(false);
   const [boonSelectionContext, setBoonSelectionContext] = useState<'chapter-complete' | 'mid-game-swap' | 'chapter-start'>('chapter-complete');
   const [activeBoons, setActiveBoons] = useState<string[]>(loadActiveBoons);
@@ -123,7 +130,6 @@ export function ClassicGame() {
 
   const [initialRound] = useState(() => createRound(level, arenaSize));
   const [target, setTarget] = useState<Target>(initialRound.target);
-  const [roundStartTarget, setRoundStartTarget] = useState<Target>(initialRound.initialTarget);
   const [phantomTargets, setPhantomTargets] = useState<PhantomTarget[]>(initialRound.phantoms);
   const [targetMoveHistory, setTargetMoveHistory] = useState<Position[]>([]);
 
@@ -194,7 +200,6 @@ export function ClassicGame() {
   const startRound = useCallback((roundLevel: number) => {
     const round = createRound(roundLevel, arenaSize);
     setTarget(round.target);
-    setRoundStartTarget(round.initialTarget);
     setPhantomTargets(round.phantoms);
     setTargetMoveHistory([]);
     resetPings();
@@ -202,7 +207,6 @@ export function ClassicGame() {
     resetPhase();
     setGameState('playing');
     setScoreResult(null);
-    setShowSummaryModal(true);
     setShowHint(false);
     setHintUsed(false);
   }, [arenaSize, resetPings, resetTimer, resetPhase]);
@@ -363,6 +367,8 @@ export function ClassicGame() {
   }, [activeBoons]);
 
   const isBossLevel = level % 10 === 0;
+  const levelInChapter = ((level - 1) % 10) + 1;
+  const activeBoon = activeBoons[0] ? getBoonById(activeBoons[0]) : undefined;
   const canProgress = !!scoreResult && canProgressToNextLevel(scoreResult.score.rank, isBossLevel);
 
   // Keyboard shortcuts
@@ -390,7 +396,7 @@ export function ClassicGame() {
   }, !isPaused && !showChapterIntro && !showBoonSelection);
 
   return (
-    <div className="min-h-screen flex flex-col echo-dots relative">
+    <div className="sonar-console min-h-screen flex flex-col relative">
       {/* Pause Menu */}
       <PauseMenu
         open={isPaused}
@@ -458,164 +464,165 @@ export function ClassicGame() {
         </div>
       )}
 
-      {/* Header with Navigation and Stats */}
-      <div className="w-full p-3 md:p-4 space-y-3 flex-shrink-0">
-        {/* Row 1: Navigation + Actions */}
-        <div className="flex items-center justify-between">
-          {/* Pause Button */}
-          <button
-            onClick={() => setIsPaused(true)}
-            className="flat-card p-2 hover:bg-accent/20 transition-all"
-          >
-            <Pause className="w-5 h-5 text-foreground" />
-          </button>
+      <div className="mx-auto w-full max-w-[1320px] px-4 xl:px-8 py-5 flex flex-col gap-5">
+        {/* Header: nameplate, mission, level counter, switches */}
+        <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+          <BrassPlate className="hidden md:block text-lg xl:text-xl">ECHO)))LOCATION · LOCATOR MK I</BrassPlate>
 
-          {/* Action Buttons */}
-          <div className="flex items-center gap-2">
-            {/* Change Boon button */}
-            {canSwapBoons && (
-              <button
-                onClick={handleSwapBoonClick}
-                className="flat-card px-3 py-2 hover:bg-primary/20 transition-all flex items-center gap-2"
-              >
-                <Sparkles className="w-4 h-4 text-primary" />
-                <span className="text-sm font-medium text-foreground hidden md:inline">
-                  Change Boon
-                </span>
-              </button>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <TapeLabel className="text-lg xl:text-xl">MSN {pad2(chapter)} · {chapterConfig.name.toUpperCase()}</TapeLabel>
+            <div className="flex items-center gap-2.5">
+              <DymoLabel>LEVEL</DymoLabel>
+              <OdometerDigits value={pad2(levelInChapter)} label={`Level ${levelInChapter} of 10`} />
+              <span className="font-stencil text-lg text-sonar-dim" aria-hidden="true">OF 10</span>
+              {isBossLevel && (
+                <span className="ml-1 px-3 py-1 rotate-2 bg-sonar-stamp text-[#FFE9D8] font-stencil font-bold tracking-[0.22em] shadow-md">BOSS</span>
+              )}
+            </div>
+            {difficulty === 'challenge' && <DymoLabel>CHALLENGE</DymoLabel>}
+            {activeBoon && <DymoLabel>BOON · {activeBoon.name.toUpperCase()}</DymoLabel>}
+          </div>
+
+          <div className="flex items-start gap-5">
+            {canSwapBoons && gameState === 'playing' && (
+              <RubberKey className="h-11 px-4 text-sm" onClick={handleSwapBoonClick}>CHANGE BOON</RubberKey>
             )}
-
-            {/* Hint Button */}
-            <button
-              onClick={handleHintClick}
-              className="flat-card p-2 transition-all flex items-center gap-2 hover:bg-accent/20"
-            >
-              <Lightbulb className={cn(
-                "w-5 h-5",
-                showHint ? "text-accent" : "text-foreground"
-              )} />
-            </button>
+            <ToggleSwitch pressed={showHint} onToggle={handleHintClick} label="HINT" ariaLabel={showHint ? 'Hint, on' : 'Hint, off'} />
+            <div className="flex flex-col items-center gap-2">
+              <RubberKey className="h-11 w-11 px-0" onClick={() => setIsPaused(true)} aria-label="Pause">
+                <span aria-hidden="true" className="flex gap-1"><span className="w-1.5 h-4 bg-sonar-text rounded-sm" /><span className="w-1.5 h-4 bg-sonar-text rounded-sm" /></span>
+              </RubberKey>
+              <DymoLabel>HOLD</DymoLabel>
+            </div>
           </div>
-        </div>
+        </header>
 
-        {/* Row 2-3: Full-Width GameStats */}
-        <GameStats
-          pingsRemaining={pingsRemaining}
-          pingsUsed={pingsUsed}
-          elapsedTime={elapsedTime}
-          finalTime={finalTime}
-          timerEnabled={true}
-          pingsMode="limited"
-          replaysRemaining={replaysRemaining}
-          replaysAvailable={boonEffects.replays}
-          levelInfo={{
-            chapter,
-            level,
-          }}
-          activeBoon={activeBoons.length > 0 ? getBoonById(activeBoons[0]) : undefined}
-          difficulty={difficulty}
-        />
+        <div className="flex flex-col xl:flex-row gap-6 items-center xl:items-start justify-center">
+          {/* The scope */}
+          <BezelFrame padding={isMobile ? 10 : 24} className="flex-none">
+            <GameCanvas
+              canvasRef={canvasRef}
+              arenaSize={arenaSize}
+              target={target}
+              phantomTargets={phantomTargets}
+              targetMoveHistory={targetMoveHistory}
+              pingHistory={pingHistory}
+              finalGuess={finalGuess}
+              gamePhase={gamePhase}
+              gameState={gameState}
+              showHint={showHint}
+              currentHint={currentHint}
+              onCanvasClick={handleCanvasClick}
+              onPingReplay={handleReplayPing}
+              replaysRemaining={replaysRemaining}
+              replaysUsed={replaysUsed}
+              chapter={chapter}
+              revealDecoys={boonEffects.phantomVisibility}
+              showTargetMovementIndicator={boonEffects.showTrail}
+              targetMoveCount={targetMoveHistory.length}
+            />
+            {!isMobile && (
+              <div aria-hidden="true" className="flex justify-center gap-16 pt-3 -mb-2 font-stencil text-sm tracking-[0.28em] text-sonar-text/70">
+                <span>INTENSITY</span><span>FOCUS</span><span>10 × 8 DIV</span>
+              </div>
+            )}
+          </BezelFrame>
+
+          <aside aria-label={gameState === 'summary' ? 'Round result' : 'Controls'} className="w-full max-w-[860px] xl:w-[340px] flex flex-col gap-4">
+            {gameState === 'summary' && scoreResult ? (
+              <>
+                <ContactReport
+                  score={scoreResult.score}
+                  proximity={scoreResult.proximity}
+                  pingsUsed={scoreResult.pingsUsed}
+                  totalPings={scoreResult.totalPings}
+                  timeElapsed={scoreResult.timeElapsed}
+                  missionNumber={chapter}
+                  missionName={chapterConfig.name}
+                  levelInChapter={levelInChapter}
+                  difficulty={difficulty}
+                  isBossLevel={isBossLevel}
+                  passed={canProgress}
+                />
+                <div className="flex flex-wrap items-start justify-center xl:justify-start gap-5 pt-2">
+                  <div className="flex flex-col items-center gap-2.5">
+                    <LitButton color="green" width={200} height={64} className="text-xl" onClick={handleNextLevel} disabled={!canProgress}>
+                      {level % 10 === 0 ? 'FINISH CHAPTER' : 'NEXT LEVEL'}
+                    </LitButton>
+                    <DymoLabel>KEY N</DymoLabel>
+                  </div>
+                  <div className="flex flex-col items-center gap-2.5 pt-2">
+                    <RubberKey onClick={handleRetry}>RETRY</RubberKey>
+                    <DymoLabel>KEY R</DymoLabel>
+                  </div>
+                  <div className="flex flex-col items-center gap-2.5 pt-2">
+                    <RubberKey onClick={() => navigate('/')}>SURFACE</RubberKey>
+                    <DymoLabel>MENU</DymoLabel>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-4">
+                <ConsoleModule label="PING CHG">
+                  <div className="flex flex-wrap items-center gap-3">
+                    {Array.from({ length: boonEffects.pings }, (_, i) => (
+                      <JewelLamp key={i} on={i >= boonEffects.pings - pingsRemaining} size={isMobile ? 28 : 36} />
+                    ))}
+                    <span className="font-stencil text-lg tracking-[0.08em]" aria-label={`${pingsRemaining} of ${boonEffects.pings} pings left`}>
+                      {pingsRemaining} / {boonEffects.pings}
+                    </span>
+                  </div>
+                </ConsoleModule>
+
+                <ConsoleModule label="ELAPSED">
+                  <NixieDisplay value={formatClock(finalTime ?? elapsedTime)} label={`Elapsed ${(finalTime ?? elapsedTime).toFixed(1)} seconds`} size={isMobile ? 'sm' : 'md'} />
+                </ConsoleModule>
+
+                {phantomTargets.length > 0 && (
+                  <ConsoleModule label="RETURNS" className="flex-row items-center">
+                    <NixieDisplay value={pingsUsed > 0 ? String(phantomTargets.length + 1) : '0'} label={`${pingsUsed > 0 ? phantomTargets.length + 1 : 0} echoes on the last ping`} size="sm" />
+                    <span className="text-sm text-sonar-dim leading-snug">Echoes per ping. Only one is the real contact.</span>
+                  </ConsoleModule>
+                )}
+
+                {boonEffects.replays !== undefined && boonEffects.replays !== 0 && (
+                  <ConsoleModule label="REPLAYS">
+                    <span className="font-stencil text-lg tracking-[0.08em]">
+                      {replaysRemaining === -1 ? 'UNLIMITED' : `${replaysRemaining} LEFT`}
+                    </span>
+                    <span className="text-sm text-sonar-dim">Click a blip to hear it again.</span>
+                  </ConsoleModule>
+                )}
+
+                <ConsoleModule className="order-first xl:order-none sm:col-span-2 xl:col-span-1 items-center justify-center gap-4 py-5">
+                  {gamePhase === 'pinging' && (
+                    <>
+                      <span className="font-stencil font-bold tracking-[0.3em] text-sonar-text/80">MARK CONTACT</span>
+                      <LitButton color="red" width={isMobile ? '100%' : 200} height={isMobile ? 72 : 110} className={cn('text-2xl', isMobile && 'w-full')} onClick={handlePlaceFinalGuess}>
+                        PLACE<br />GUESS
+                      </LitButton>
+                    </>
+                  )}
+                  {gamePhase === 'placing' && (
+                    <>
+                      <span className="font-marker text-xl text-sonar-grease text-center" style={{ filter: 'url(#sonar-grease)' }}>click the scope to mark it</span>
+                      <RubberKey onClick={handleGoBackToPinging} disabled={pingsRemaining === 0}>BACK TO PINGING</RubberKey>
+                    </>
+                  )}
+                  {gamePhase === 'confirming' && (
+                    <>
+                      <LitButton color="green" width={isMobile ? '100%' : 200} height={isMobile ? 72 : 96} className={cn('text-2xl', isMobile && 'w-full')} onClick={handleSubmitGuess}>
+                        CONFIRM
+                      </LitButton>
+                      <RubberKey onClick={handleRepositionGuessWithTimer}>REPOSITION</RubberKey>
+                    </>
+                  )}
+                </ConsoleModule>
+              </div>
+            )}
+          </aside>
+        </div>
       </div>
-
-      {/* Game Canvas */}
-      <div className="flex-1 flex items-center justify-center p-4">
-        <div className="relative">
-          <GameCanvas
-            canvasRef={canvasRef}
-            arenaSize={arenaSize}
-            target={target}
-            phantomTargets={phantomTargets}
-            targetMoveHistory={targetMoveHistory}
-            pingHistory={pingHistory}
-            finalGuess={finalGuess}
-            gamePhase={gamePhase}
-            gameState={gameState}
-            showHint={showHint}
-            currentHint={currentHint}
-            onCanvasClick={handleCanvasClick}
-            onPingReplay={handleReplayPing}
-            replaysRemaining={replaysRemaining}
-            replaysUsed={replaysUsed}
-            chapter={chapter}
-            realTargetDecoy={phantomTargets.length > 0 ? roundStartTarget : undefined}
-            phantomsDimmed={boonEffects.phantomVisibility}
-            showTargetMovementIndicator={boonEffects.showTrail}
-            targetMoveCount={targetMoveHistory.length}
-          />
-
-          {/* Action Buttons */}
-          {/* Early Guess Button - during pinging phase */}
-          {gamePhase === 'pinging' && pingsRemaining > 0 && (
-            <div className="absolute -bottom-16 left-0 right-0 flex justify-center gap-2">
-              <Button
-                variant="default"
-                size="lg"
-                onClick={handlePlaceFinalGuess}
-                className="gap-2"
-              >
-                Place Final Guess
-              </Button>
-            </div>
-          )}
-
-          {gamePhase === 'placing' && (
-            <div className="absolute -bottom-16 left-0 right-0 flex justify-center gap-2">
-              <Button
-                variant="outline"
-                onClick={handleGoBackToPinging}
-                disabled={pingsRemaining === 0}
-              >
-                Back to Pinging
-              </Button>
-            </div>
-          )}
-          
-          {gamePhase === 'confirming' && (
-            <div className="absolute -bottom-16 left-0 right-0 flex justify-center gap-2">
-              <Button variant="outline" onClick={handleRepositionGuessWithTimer}>
-                Reposition
-              </Button>
-              <Button size="lg" onClick={handleSubmitGuess}>
-                Submit Guess
-              </Button>
-            </div>
-          )}
-        </div>
-      </div>
-
-        {/* View Summary Button - appears when modal is closed */}
-      {gameState === 'summary' && !showSummaryModal && (
-        <div className="fixed top-24 left-0 right-0 z-40 flex justify-center items-center">
-          <div className="animate-bounce">
-            <Button
-              size="lg"
-              onClick={() => setShowSummaryModal(true)}
-              className="shadow-2xl bg-primary hover:bg-primary/90 border-2 border-accent"
-            >
-              <BarChart3 className="w-5 h-5 mr-2" />
-              View Summary
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Summary Modal */}
-      {gameState === 'summary' && scoreResult && showSummaryModal && (
-        <PostRoundSummary
-          score={{ ...scoreResult.score, level }}
-          proximity={scoreResult.proximity}
-          pingsUsed={scoreResult.pingsUsed}
-          totalPings={scoreResult.totalPings}
-          timeElapsed={scoreResult.timeElapsed}
-          onNext={handleNextLevel}
-          onRetry={handleRetry}
-          onMenu={() => navigate('/')}
-          onClose={() => setShowSummaryModal(false)}
-          replaysUsed={replaysUsed}
-          replaysAvailable={boonEffects.replays}
-          difficulty={difficulty}
-        />
-      )}
     </div>
   );
 }

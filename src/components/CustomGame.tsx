@@ -777,7 +777,6 @@ function CustomGameView({ slotId: activeSlotId, config, resumedSession }: Custom
             canvasRef={canvasRef}
             showTargetMovementIndicator={config.movementMode === 'after-pings'}
             phantomTargets={decoys}
-            decoysHiddenWhilePlaying
           />
 
           <div className="flex justify-center gap-3">
