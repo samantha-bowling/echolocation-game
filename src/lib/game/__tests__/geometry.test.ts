@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { generateTargetPosition, generatePhantomTargets, driftTarget, getTargetCenter } from '../coords';
-import { calculateRoundProximity, calculateDistance } from '../distance';
+import { calculateRoundProximity, calculateDistance, measureGuess, getArenaScale } from '../distance';
 import { getCompletedChapterIds, getLevelsCompleted, type ChapterStats } from '../chapterStats';
 import { getMobileArenaSize } from '@/hooks/useArenaSize';
 
@@ -58,24 +58,44 @@ describe('generatePhantomTargets', () => {
   });
 });
 
-describe('calculateRoundProximity', () => {
+describe('measureGuess', () => {
   const center = { x: 400, y: 300 };
 
-  it('is 100 for a direct hit and falls with distance', () => {
-    expect(calculateRoundProximity(center, center, 80, ARENA)).toBe(100);
-    expect(calculateRoundProximity({ x: 470, y: 300 }, center, 80, ARENA)).toBe(90);
+  it('is a full-accuracy hit anywhere on the contact', () => {
+    const edge = measureGuess({ x: 439, y: 300 }, center, 80);
+    expect(edge).toMatchObject({ accuracy: 100, hit: true, bullseye: false, missDistance: 0 });
+    expect(measureGuess({ x: 410, y: 300 }, center, 80).bullseye).toBe(true);
   });
 
-  it('forgives distance near the target with a radius boon', () => {
-    // 20% of an 80px target's 40px radius = 8px forgiven
-    expect(calculateRoundProximity({ x: 408, y: 300 }, center, 80, ARENA, { radiusMultiplier: 1.2 })).toBe(100);
-    expect(calculateRoundProximity({ x: 408, y: 300 }, center, 80, ARENA)).toBeLessThan(100);
+  it('falls to 0 four radii outside the rim, measured in contact radii', () => {
+    // 80px contact: radius 40, falloff 160px
+    expect(measureGuess({ x: 520, y: 300 }, center, 80)).toMatchObject({ accuracy: 50, hit: false, missDistance: 80 });
+    expect(measureGuess({ x: 600, y: 300 }, center, 80).accuracy).toBe(0);
+    // The same miss on a contact half the size scores much lower
+    expect(measureGuess({ x: 480, y: 300 }, center, 40).accuracy).toBeLessThan(measureGuess({ x: 480, y: 300 }, center, 80).accuracy);
+  });
+
+  it('never rounds a miss up to 100', () => {
+    expect(measureGuess({ x: 441, y: 300 }, center, 80)).toMatchObject({ accuracy: 99, hit: false });
+  });
+
+  it('counts guesses within the boosted radius as hits with a radius boon', () => {
+    expect(measureGuess({ x: 446, y: 300 }, center, 80, { radiusMultiplier: 1.2 }).hit).toBe(true);
+    expect(measureGuess({ x: 446, y: 300 }, center, 80).hit).toBe(false);
   });
 
   it('widens the falloff with a proximity boon', () => {
-    const guess = { x: 650, y: 300 };
-    expect(calculateRoundProximity(guess, center, 80, ARENA, { proximityMultiplier: 1.15 }))
-      .toBeGreaterThan(calculateRoundProximity(guess, center, 80, ARENA));
+    const guess = { x: 520, y: 300 };
+    expect(calculateRoundProximity(guess, center, 80, { proximityMultiplier: 1.15 }))
+      .toBeGreaterThan(calculateRoundProximity(guess, center, 80));
+  });
+});
+
+describe('getArenaScale', () => {
+  it('is 1 on the desktop arena and scales phones down', () => {
+    expect(getArenaScale(ARENA)).toBe(1);
+    expect(getArenaScale({ width: 1200, height: 900 })).toBe(1);
+    expect(getArenaScale({ width: 334, height: 418 })).toBeCloseTo(0.535, 2);
   });
 });
 

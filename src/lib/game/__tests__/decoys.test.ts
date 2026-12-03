@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { getDecoyTell, createPhantomsForChapter, createCustomDecoys, getChapterConfig } from '../chapters';
 import { generateTargetPosition } from '../coords';
-import { getReturnShape, getTravelDelay, REAL_RETURN } from '../../audio/engine';
+import { getReturnShape, getTravelDelay, REAL_RETURN, resolveReturns } from '../../audio/engine';
 
 const ARENA = { width: 800, height: 600 };
 
@@ -56,5 +56,34 @@ describe('return shapes', () => {
     expect(getTravelDelay(1)).toBeCloseTo(0.4);
     expect(getTravelDelay(0.5)).toBeGreaterThan(getTravelDelay(0.2));
     expect(getTravelDelay(5)).toBeCloseTo(0.4);
+  });
+});
+
+describe('tells are measured against the real echo', () => {
+  const MAX = 1000;
+  const click = { x: 400, y: 300 };
+  const real = { position: { x: 700, y: 550 } }; // far and below: low, late echo
+
+  it('a flat decoy is always flatter than the real echo, wherever it sits', () => {
+    // Above the click, a decoy would naturally sound higher than the real echo
+    for (const position of [{ x: 400, y: 50 }, { x: 420, y: 310 }, { x: 750, y: 580 }]) {
+      const [r, d] = resolveReturns(click, [real, { position, tell: 'flat' }], MAX);
+      expect(d.pitchModifier).toBeLessThanOrEqual(r.pitchModifier * 0.94 + 1e-9);
+    }
+  });
+
+  it('a late decoy always lands at least 120 ms after the real echo', () => {
+    // Right next to the click, a decoy would naturally answer first
+    for (const position of [{ x: 405, y: 300 }, { x: 100, y: 100 }]) {
+      const [r, d] = resolveReturns(click, [real, { position, tell: 'late' }], MAX);
+      expect(d.delay - r.delay).toBeGreaterThanOrEqual(0.12 - 1e-9);
+    }
+  });
+
+  it('leaves the real echo and tail-based tells alone', () => {
+    const [r, dry] = resolveReturns(click, [real, { position: { x: 100, y: 100 }, tell: 'dry' }], MAX);
+    expect(r.tailCount).toBe(3);
+    expect(dry.tailCount).toBe(0);
+    expect(dry.delay).toBeLessThan(r.delay);
   });
 });

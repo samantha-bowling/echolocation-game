@@ -10,49 +10,71 @@ import {
   PROGRESSION_RANKS,
   RANK_THRESHOLDS_NORMAL,
   RANK_THRESHOLDS_CHALLENGE,
+  SPARE_PING_BONUS,
+  calculateTimeScore,
 } from '../scoring';
+import type { GuessResult } from '../distance';
+
+const guessAt = (accuracy: number, hit = accuracy === 100, bullseye = false): GuessResult =>
+  ({ accuracy, hit, bullseye, missDistance: hit ? 0 : 10 });
 
 describe('calculateScore', () => {
-  it('never gives negative ping efficiency when bonus pings are used', () => {
-    // 3 base pings + 2 from a boon = 5 available, all 5 used
-    const withBoonTotal = calculateScore(80, 5, 5, 20, 2);
-    expect(withBoonTotal.components.pingEfficiencyBonus).toBe(0);
-
-    // Even if a caller passes the base total by mistake, it clamps at 0
-    const wrongTotal = calculateScore(80, 5, 3, 20, 2);
-    expect(wrongTotal.components.pingEfficiencyBonus).toBeGreaterThanOrEqual(0);
+  it('makes landing on the contact the core of the score', () => {
+    const miss = calculateScore(guessAt(90), { pingsUsed: 4, totalPings: 4, timeSeconds: 20 });
+    const hit = calculateScore(guessAt(100), { pingsUsed: 4, totalPings: 4, timeSeconds: 20 });
+    const bullseye = calculateScore(guessAt(100, true, true), { pingsUsed: 4, totalPings: 4, timeSeconds: 20 });
+    expect(miss.total).toBe(540);
+    expect(hit.total).toBe(800);
+    expect(bullseye.total).toBe(900);
   });
 
-  it('rewards unused pings proportionally', () => {
-    const result = calculateScore(80, 1, 4, 20, 1);
-    expect(result.components.pingEfficiencyBonus).toBe(150); // 3/4 of 200
+  it('pays a little for spare pings, never enough to beat listening', () => {
+    const spare = calculateScore(guessAt(80), { pingsUsed: 1, totalPings: 5, timeSeconds: 20 });
+    expect(spare.components.sparePingBonus).toBe(4 * SPARE_PING_BONUS);
+    // Four spare pings are worth less than the accuracy one good ping buys
+    const usedThem = calculateScore(guessAt(100), { pingsUsed: 5, totalPings: 5, timeSeconds: 20 });
+    expect(usedThem.total).toBeGreaterThan(spare.total);
   });
 
-  it('only scores time in challenge mode', () => {
-    expect(calculateScore(80, 2, 4, 5, 1, 0, undefined, false, 'normal').components.timeScore).toBe(0);
-    expect(calculateScore(80, 2, 4, 5, 1, 0, undefined, false, 'challenge').components.timeScore).toBe(200);
+  it('never gives a negative spare-ping bonus, and none for unlimited pings', () => {
+    expect(calculateScore(guessAt(80), { pingsUsed: 5, totalPings: 3, timeSeconds: 20 }).components.sparePingBonus).toBe(0);
+    expect(calculateScore(guessAt(80), { pingsUsed: 2, totalPings: Infinity, timeSeconds: 20 }).components.sparePingBonus).toBe(0);
+  });
+
+  it('only scores time in challenge mode (or a timed custom game)', () => {
+    const base = { pingsUsed: 2, totalPings: 4, timeSeconds: 10 };
+    expect(calculateScore(guessAt(80), base).components.timeScore).toBe(0);
+    expect(calculateScore(guessAt(80), { ...base, difficulty: 'challenge' }).components.timeScore).toBe(75);
+    expect(calculateScore(guessAt(80), { ...base, timed: true }).components.timeScore).toBe(75);
+  });
+
+  it('scores time: +150 down to 0 by 20s, flat to 60s, then -3/s', () => {
+    expect(calculateTimeScore(0)).toBe(150);
+    expect(calculateTimeScore(20)).toBe(0);
+    expect(calculateTimeScore(60)).toBe(0);
+    expect(calculateTimeScore(100)).toBe(-120);
   });
 
   it('applies time-penalty boons to penalties only', () => {
-    const slow = (mult: number) =>
-      calculateScore(80, 2, 4, 95, 2, 0, undefined, false, 'challenge', mult).components.timeScore;
-    expect(slow(1)).toBe(-200);
-    expect(slow(0.4)).toBe(-80);
-    expect(slow(0)).toBe(0);
-
-    // A fast time's bonus is untouched by the multiplier
-    const fast = calculateScore(80, 2, 4, 5, 2, 0, undefined, false, 'challenge', 0);
-    expect(fast.components.timeScore).toBe(200);
+    const at = (timeSeconds: number, timePenaltyMultiplier: number) => calculateScore(guessAt(80), {
+      pingsUsed: 2, totalPings: 4, timeSeconds, difficulty: 'challenge', timePenaltyMultiplier,
+    }).components.timeScore;
+    expect(at(100, 1)).toBe(-120);
+    expect(at(100, 0.4)).toBe(-48);
+    expect(at(100, 0)).toBe(0);
+    expect(at(10, 0)).toBe(75);
   });
 
   it('gives a replay bonus only for limited replays', () => {
-    expect(calculateScore(80, 2, 4, 20, 2, 1, 3).components.replayBonus).toBe(150);
-    expect(calculateScore(80, 2, 4, 20, 1, 0, -1).components.replayBonus).toBe(0);
+    const base = { pingsUsed: 2, totalPings: 4, timeSeconds: 20 };
+    expect(calculateScore(guessAt(80), { ...base, replaysUsed: 1, replaysAvailable: 3 }).components.replayBonus).toBe(50);
+    expect(calculateScore(guessAt(80), { ...base, replaysAvailable: -1 }).components.replayBonus).toBe(0);
   });
 
   it('applies the hint penalty after chapter 1 only', () => {
-    expect(calculateScore(80, 2, 4, 20, 1, 0, undefined, true).components.hintPenalty).toBe(0);
-    expect(calculateScore(80, 2, 4, 20, 2, 0, undefined, true).components.hintPenalty).toBe(-100);
+    const base = { pingsUsed: 2, totalPings: 4, timeSeconds: 20, hintUsed: true };
+    expect(calculateScore(guessAt(80), { ...base, chapter: 1 }).components.hintPenalty).toBe(0);
+    expect(calculateScore(guessAt(80), { ...base, chapter: 2 }).components.hintPenalty).toBe(-100);
   });
 });
 
@@ -60,8 +82,11 @@ describe('ranks', () => {
   it('uses the threshold table for the difficulty', () => {
     expect(getRankThresholds('normal')).toBe(RANK_THRESHOLDS_NORMAL);
     expect(getRankThresholds('challenge')).toBe(RANK_THRESHOLDS_CHALLENGE);
-    expect(getRank(860, 'normal')).toBe('S');
+    expect(getRank(860, 'normal')).toBe('S-');
     expect(getRank(860, 'challenge')).toBe('A');
+    expect(getRank(800, 'normal')).toBe('A');
+    expect(getRank(500, 'normal')).toBe('B');
+    expect(getRank(550, 'challenge')).toBe('B');
   });
 
   it('lets every B-or-better rank progress on regular levels', () => {
@@ -87,17 +112,22 @@ describe('ranks', () => {
   });
 
   it('computes progress against the same difficulty table', () => {
-    // Normal: A is 650, A+ is 725 -> 700 is two thirds of the way
-    expect(getProgressToNextRank(700, 'A', 'normal')).toBeCloseTo(66.67, 1);
-    // Challenge: A is 850, A+ is 925 -> 875 is one third
-    expect(getProgressToNextRank(875, 'A', 'challenge')).toBeCloseTo(33.33, 1);
+    // Normal: A is 800, A+ is 830 -> 810 is one third of the way
+    expect(getProgressToNextRank(810, 'A', 'normal')).toBeCloseTo(33.33, 1);
+    // Challenge: A is 850, A+ is 880 -> 870 is two thirds
+    expect(getProgressToNextRank(870, 'A', 'challenge')).toBeCloseTo(66.67, 1);
   });
 });
 
 describe('generateStrategicTips', () => {
+  it('tells you to spend pings after a miss with pings left', () => {
+    const score = calculateScore(guessAt(85), { pingsUsed: 1, totalPings: 4, timeSeconds: 20 });
+    expect(generateStrategicTips(score, guessAt(85), 1, 4, 20, false)[0]).toMatch(/spend your pings/i);
+  });
+
   it('skips time tips when time is not scored', () => {
-    const score = calculateScore(80, 2, 4, 50, 1);
-    const tips = generateStrategicTips(score, 80, 2, 4, 50, false);
+    const score = calculateScore(guessAt(80), { pingsUsed: 2, totalPings: 4, timeSeconds: 90 });
+    const tips = generateStrategicTips(score, guessAt(80), 2, 4, 90, false);
     expect(tips.some(t => /second|faster/i.test(t))).toBe(false);
   });
 });

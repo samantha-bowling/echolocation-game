@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
 import { Position, Target, PhantomTarget, getTargetCenter, driftTarget } from '@/lib/game/coords';
+import { getArenaScale } from '@/lib/game/distance';
 import { audioEngine, type EchoSource } from '@/lib/audio/engine';
 import { CustomGameConfig } from '@/lib/game/customConfig';
 import { ChapterConfig } from '@/lib/game/chapters';
@@ -68,7 +69,24 @@ export function usePingSystem({
     if (!target) return false;
     if (pingsRemaining <= 0) return false;
 
-    const targetCenter = getTargetCenter(target);
+    const mechanic = chapterConfig?.specialMechanic;
+    const details = chapterConfig?.mechanicDetails;
+    const scale = getArenaScale(arenaSize);
+
+    // Moving contacts drift BEFORE every ping after the first, so the latest
+    // echo always tells you where it is now and older ones go stale.
+    let current: Target = target;
+    if (pingsUsed > 0 && onTargetMove) {
+      if (mechanic === 'moving_target' || mechanic === 'combined_challenge') {
+        current = driftTarget(current, arenaSize, (details?.moveDistance || 30) * scale);
+        onTargetMove(current);
+      } else if (config?.movementMode === 'after-pings' && !mechanic) {
+        current = driftTarget(current, arenaSize, DEFAULT_CUSTOM_MOVE_DISTANCE);
+        onTargetMove(current);
+      }
+    }
+
+    const targetCenter = getTargetCenter(current);
     const decoyReturns: EchoSource[] = (decoys ?? [])
       .filter(d => d.tell)
       .map(d => ({ position: getTargetCenter(d), tell: d.tell }));
@@ -93,31 +111,17 @@ export function usePingSystem({
 
     setPingsUsed(prev => prev + 1);
 
-    const mechanic = chapterConfig?.specialMechanic;
-    const details = chapterConfig?.mechanicDetails;
-    let nextTarget: Target = target;
-
-    // Shrinking target (Chapter 2 & 5)
+    // Shrinking contact (Chapter 2 & 5): shrinks after each ping, around its centre
     if ((mechanic === 'shrinking_target' || mechanic === 'combined_challenge') && onTargetResize) {
-      const shrinkAmount = details?.shrinkAmount || 3;
-      const minSize = details?.minTargetSize || 40;
-      const newSize = Math.max(minSize, target.size - shrinkAmount);
-      // Shrink around the center so the target doesn't creep up-left
-      const delta = (target.size - newSize) / 2;
-      nextTarget = {
-        ...target,
+      const shrinkAmount = (details?.shrinkAmount || 3) * scale;
+      const minSize = (details?.minTargetSize || 40) * scale;
+      const newSize = Math.max(minSize, current.size - shrinkAmount);
+      const delta = (current.size - newSize) / 2;
+      onTargetResize({
+        ...current,
         size: newSize,
-        position: { x: target.position.x + delta, y: target.position.y + delta },
-      };
-      onTargetResize(nextTarget);
-    }
-
-    // Moving target (Chapter 3 & 5)
-    if ((mechanic === 'moving_target' || mechanic === 'combined_challenge') && onTargetMove) {
-      onTargetMove(driftTarget(nextTarget, arenaSize, details?.moveDistance || 30));
-    } else if (config?.movementMode === 'after-pings' && onTargetMove && !mechanic) {
-      // Custom game movement
-      onTargetMove(driftTarget(target, arenaSize, DEFAULT_CUSTOM_MOVE_DISTANCE));
+        position: { x: current.position.x + delta, y: current.position.y + delta },
+      });
     }
 
     return true;

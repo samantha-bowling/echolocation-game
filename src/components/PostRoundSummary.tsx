@@ -84,9 +84,10 @@ export function PostRoundSummary({
 
   // Animated score counting
   const animatedTotal = useCountUp(score.total, 1500);
-  const animatedProximityBonus = useCountUp(score.components.proximityBonus || 0, 800);
+  const animatedProximityBonus = useCountUp(score.components.accuracy || 0, 800);
   const animatedTimeScore = useCountUp(Math.abs(score.components.timeScore || 0), 800);
-  const animatedPingEfficiency = useCountUp(score.components.pingEfficiencyBonus || 0, 800);
+  const animatedPingEfficiency = useCountUp(score.components.sparePingBonus || 0, 800);
+  const guessSummary = { accuracy: proximity, hit: score.components.hitBonus > 0, bullseye: score.components.bullseyeBonus > 0 };
 
   const handleCopyCode = async () => {
     try {
@@ -170,9 +171,9 @@ export function PostRoundSummary({
               <div className="text-small text-muted-foreground space-y-1">
                 {winCondition.type === 'proximity' && (
                   <>
-                    <p>Required: {winCondition.proximityThreshold}% proximity or better</p>
+                    <p>Required: {winCondition.proximityThreshold}% accuracy or better</p>
                     <p className={passedCondition ? 'text-echo-success' : 'text-destructive'}>
-                      Achieved: {proximity}% proximity
+                      Achieved: {proximity}% accuracy
                       {passedCondition && ' ✓'}
                     </p>
                   </>
@@ -208,7 +209,7 @@ export function PostRoundSummary({
               </div>
               
               <div className="text-center space-y-1">
-                <p className="text-tiny text-muted-foreground">Avg Proximity</p>
+                <p className="text-tiny text-muted-foreground">Avg Accuracy</p>
                 <p className="text-heading-3 font-mono text-primary">
                   {(roundScores.reduce((sum, r) => sum + r.proximity, 0) / roundScores.length).toFixed(1)}%
                 </p>
@@ -267,7 +268,7 @@ export function PostRoundSummary({
                 
                 {/* Row 2 - Accuracy */}
                 <div className="text-center space-y-1 p-3 rounded-lg bg-background/30">
-                  <p className="text-tiny text-muted-foreground uppercase tracking-wide">Avg Proximity</p>
+                  <p className="text-tiny text-muted-foreground uppercase tracking-wide">Avg Accuracy</p>
                   <p className="text-heading-2 font-mono text-accent">
                     {(roundScores.reduce((sum, r) => sum + r.proximity, 0) / roundScores.length).toFixed(1)}%
                   </p>
@@ -402,7 +403,7 @@ export function PostRoundSummary({
         <div className="grid grid-cols-2 gap-3">
           <div className="flat-card text-center space-y-1">
             <Target className="w-6 h-6 mx-auto text-muted-foreground" />
-            <p className="text-tiny text-muted-foreground">Proximity</p>
+            <p className="text-tiny text-muted-foreground">Accuracy</p>
             <p className="text-heading-2 font-mono">{proximity}%</p>
           </div>
 
@@ -420,8 +421,8 @@ export function PostRoundSummary({
 
           <div className="flat-card text-center space-y-1">
             <Trophy className="w-6 h-6 mx-auto text-muted-foreground" />
-            <p className="text-tiny text-muted-foreground">Bonus</p>
-            <p className="text-heading-2 font-mono">+{score.components.pingEfficiencyBonus}</p>
+            <p className="text-tiny text-muted-foreground">On Contact</p>
+            <p className="text-heading-2 font-mono">{guessSummary.bullseye ? 'Bullseye' : guessSummary.hit ? 'Yes' : 'No'}</p>
           </div>
         </div>
 
@@ -439,26 +440,45 @@ export function PostRoundSummary({
                 Earned Points
               </div>
               
-              {score.components.proximityBonus > 0 && (
+              {score.components.accuracy > 0 && (
                 <ScoreBreakdownItem 
-                  label="Accuracy Score"
+                  label="Accuracy"
                   value={animatedProximityBonus}
                   isPositive={true}
-                  detail={`${proximity.toFixed(1)}% proximity × 5`}
-                  tooltip="Core scoring component based on proximity. Each 1% of accuracy awards 5 points, up to +500 for perfect accuracy."
+                  detail={`${proximity}% accuracy × 6`}
+                  tooltip="100% anywhere on the contact, falling to 0% four contact-radii outside it. 6 points per percent."
+                />
+              )}
+
+              {score.components.hitBonus > 0 && (
+                <ScoreBreakdownItem 
+                  label="On Contact"
+                  value={score.components.hitBonus}
+                  isPositive={true}
+                  highlight={true}
+                  tooltip="Your guess landed on the contact."
+                />
+              )}
+
+              {score.components.bullseyeBonus > 0 && (
+                <ScoreBreakdownItem 
+                  label="Bullseye"
+                  value={score.components.bullseyeBonus}
+                  isPositive={true}
+                  highlight={true}
+                  tooltip="Your guess landed in the centre third of the contact."
                 />
               )}
               
-              {score.components.pingEfficiencyBonus > 0 && (
+              {score.components.sparePingBonus > 0 && (
                 <ScoreBreakdownItem 
-                  label="Ping Efficiency"
+                  label="Spare Pings"
                   value={animatedPingEfficiency}
                   isPositive={true}
-                  detail={`${totalPings - pingsUsed} unused pings`}
-                  tooltip="Bonus for conserving pings. Each unused ping adds to your score, up to +200 points maximum."
+                  detail={`${totalPings - pingsUsed} left over`}
+                  tooltip="A small bonus per ping you didn't need. Never worth more than the accuracy a ping buys you."
                 />
               )}
-              
               
               {score.components.timeScore !== 0 && (isCustomGame || difficulty === 'challenge') && (
               <ScoreBreakdownItem 
@@ -466,30 +486,9 @@ export function PostRoundSummary({
                 value={animatedTimeScore}
                 isPositive={score.components.timeScore > 0}
                   detail={`Completed in ${timeElapsed.toFixed(1)}s`}
-                  tooltip="Core scoring component based on completion speed. Fast times (<15s) add points, slow times (>45s) subtract points. Only active in Challenge mode."
+                  tooltip="Up to +150 under 20 seconds, nothing from 20 to 60, then −3 per second."
                 />
               )}
-              
-              {score.components.perfectTargetBonus > 0 && (
-                <ScoreBreakdownItem 
-                  label="Perfect Hit"
-                  value={score.components.perfectTargetBonus}
-                  isPositive={true}
-                  highlight={true}
-                  tooltip="Awarded for 100% accuracy - landing your guess exactly on the target center."
-                />
-              )}
-              
-            {score.components.chapterMechanicBonus > 0 && (
-              <ScoreBreakdownItem 
-                label="Chapter Mechanic Bonus"
-                value={score.components.chapterMechanicBonus}
-                isPositive={true}
-                detail="Mastery of chapter's special mechanic"
-                highlight={true}
-                tooltip="Special bonus for mastering this chapter's unique mechanic. Requires specific performance thresholds."
-              />
-            )}
 
             {score.components.replayBonus > 0 && (
               <ScoreBreakdownItem 
@@ -526,7 +525,7 @@ export function PostRoundSummary({
 
         {/* Strategic Tips */}
         {(() => {
-          const tips = generateStrategicTips(score, proximity, pingsUsed, totalPings, timeElapsed, isTimed);
+          const tips = generateStrategicTips(score, guessSummary, pingsUsed, totalPings, timeElapsed, isTimed);
           return tips.length > 0 ? (
             <div className="flat-card bg-muted/30 space-y-2">
               <p className="text-tiny text-muted-foreground uppercase tracking-wider flex items-center gap-2">

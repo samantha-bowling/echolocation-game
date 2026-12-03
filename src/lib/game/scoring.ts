@@ -1,10 +1,16 @@
+import type { GuessResult } from './distance';
+
 export interface ScoreComponents {
-  base: number;
-  proximityBonus: number;
-  pingEfficiencyBonus: number;
+  /** 6 points per accuracy percent (600 on the contact) */
+  accuracy: number;
+  /** Landed on the contact */
+  hitBonus: number;
+  /** Landed within a third of the radius of the centre */
+  bullseyeBonus: number;
+  /** A small bonus per ping left over (never worth more than listening) */
+  sparePingBonus: number;
+  /** Challenge mode only */
   timeScore: number;
-  perfectTargetBonus: number;
-  chapterMechanicBonus: number;
   replayBonus: number;
   hintPenalty: number;
 }
@@ -15,180 +21,75 @@ export interface ScoreResult {
   rank: string;
 }
 
-const BASE_SCORE = 0;
-export const PING_BONUS_PER_UNUSED = 50;
-const PROXIMITY_POINTS_PER_PERCENT = 5;
-const PING_EFFICIENCY_MAX = 200;
-const PERFECT_TARGET_BONUS = 300;
-const REPLAY_UNUSED_BONUS = 75;
-const HINT_PENALTY = -100; // Penalty for using hints (Chapters 2-5 only)
+export type Difficulty = 'normal' | 'challenge';
 
-// Chapter mechanic bonuses
-const MECHANIC_BONUS_CH2_SHRINKING = 100; // Efficient guessing while target is large
-const MECHANIC_BONUS_CH3_MOVING = 100; // Fast adaptation to movement
-const MECHANIC_BONUS_CH4_PHANTOMS = 100; // Ping efficiency (not fooled by phantoms)
-const MECHANIC_BONUS_CH5_COMBINED = 150; // Ultimate challenge completion
+export const ACCURACY_POINTS_PER_PERCENT = 6;
+export const HIT_BONUS = 200;
+export const BULLSEYE_BONUS = 100;
+export const SPARE_PING_BONUS = 30;
+const REPLAY_UNUSED_BONUS = 25;
+const HINT_PENALTY = -100; // Chapters 2-5 only
 
-/**
- * Calculate unified time score
- * Positive for fast times (<15s), neutral zone (15-45s), negative for slow (>45s)
- */
-function calculateTimeScore(timeSeconds: number): number {
-  if (timeSeconds < 15) {
-    // Fast completion: +300 at 0s, scaling down to 0 at 15s
-    return Math.round(((15 - timeSeconds) / 15) * 300);
-  } else if (timeSeconds <= 45) {
-    // Neutral zone: no penalty or bonus for average times
-    return 0;
-  } else {
-    // Slow time: -4 pts per second over 45s
-    return -Math.round((timeSeconds - 45) * 4);
+/** Challenge mode: up to +150 under 20s, nothing from 20-60s, -3/s after a minute. */
+export const FAST_TIME_SECONDS = 20;
+export const SLOW_TIME_SECONDS = 60;
+export function calculateTimeScore(timeSeconds: number): number {
+  if (timeSeconds < FAST_TIME_SECONDS) {
+    return Math.round(((FAST_TIME_SECONDS - timeSeconds) / FAST_TIME_SECONDS) * 150);
   }
+  if (timeSeconds <= SLOW_TIME_SECONDS) return 0;
+  return -Math.round((timeSeconds - SLOW_TIME_SECONDS) * 3);
+}
+
+export interface ScoreOptions {
+  pingsUsed: number;
+  /** Pings the player actually had, boons included */
+  totalPings: number;
+  timeSeconds: number;
+  chapter?: number;
+  replaysUsed?: number;
+  /** -1 = unlimited (no bonus), undefined/0 = none */
+  replaysAvailable?: number;
+  hintUsed?: boolean;
+  difficulty?: Difficulty;
+  /** From boons; softens time penalties only */
+  timePenaltyMultiplier?: number;
+  /** Custom games with the timer off don't score time */
+  timed?: boolean;
 }
 
 /**
- * Calculate chapter-specific mechanic bonus with difficulty awareness
+ * Score a round. Accuracy dominates: landing on the contact is worth 800,
+ * a bullseye 900, and each spare ping only 30, so using every ping is never
+ * what costs you a level.
  */
-function calculateChapterMechanicBonus(
-  chapter: number,
-  proximity: number,
-  pingEfficiency: number,
-  timeSeconds: number,
-  difficulty: 'normal' | 'challenge' = 'normal'
-): number {
-  switch (chapter) {
-    case 2: // Shrinking Target
-      if (difficulty === 'normal') {
-        // Normal: reward high accuracy regardless of time
-        return (proximity >= 90) ? MECHANIC_BONUS_CH2_SHRINKING : 0;
-      } else {
-        // Challenge: reward early/efficient guessing (original logic)
-        return (proximity >= 85 && pingEfficiency >= 0.3) 
-          ? MECHANIC_BONUS_CH2_SHRINKING 
-          : 0;
-      }
-    
-    case 3: // Moving Target
-      if (difficulty === 'normal') {
-        // Normal: reward ping efficiency (adapted without time pressure)
-        return (proximity >= 80 && pingEfficiency >= 0.3) 
-          ? MECHANIC_BONUS_CH3_MOVING 
-          : 0;
-      } else {
-        // Challenge: reward fast adaptation (original logic)
-        return (timeSeconds <= 30 && proximity >= 80) 
-          ? MECHANIC_BONUS_CH3_MOVING 
-          : 0;
-      }
-    
-    case 4: // Phantom Targets
-      // Same for both: reward ping efficiency (not time-dependent)
-      return (pingEfficiency >= 0.4 && proximity >= 75) 
-        ? MECHANIC_BONUS_CH4_PHANTOMS 
-        : 0;
-    
-    case 5: // Combined Challenge
-      if (difficulty === 'normal') {
-        // Normal: flat mastery bonus based on accuracy
-        return (proximity >= 85 && pingEfficiency >= 0.3) 
-          ? MECHANIC_BONUS_CH5_COMBINED 
-          : 0;
-      } else {
-        // Challenge: original logic with excellence bonus
-        const baseBonus = proximity >= 70 ? MECHANIC_BONUS_CH5_COMBINED : 0;
-        const excellenceBonus = (proximity >= 90 && pingEfficiency >= 0.4) ? 50 : 0;
-        return baseBonus + excellenceBonus;
-      }
-    
-    default: // Chapter 1 has no mechanic
-      return 0;
-  }
-}
+export function calculateScore(guess: GuessResult, options: ScoreOptions): ScoreResult {
+  const {
+    pingsUsed, totalPings, timeSeconds, chapter = 1, replaysUsed = 0, replaysAvailable,
+    hintUsed = false, difficulty = 'normal', timePenaltyMultiplier = 1,
+    timed = difficulty === 'challenge',
+  } = options;
 
-/**
- * Calculate round score with difficulty-specific logic
- */
-export function calculateScore(
-  proximity: number, // 0-100
-  pingsUsed: number,
-  totalPings: number,
-  timeSeconds: number,
-  chapter: number = 1,
-  replaysUsed: number = 0,
-  replaysAvailable?: number,
-  hintUsed: boolean = false,
-  difficulty: 'normal' | 'challenge' = 'normal',
-  timePenaltyMultiplier: number = 1
-): ScoreResult {
-  // totalPings must be the pings the player actually had (including boons),
-  // otherwise using bonus pings pushes efficiency below zero.
-  const safeTotal = Math.max(1, totalPings);
-  const unusedPings = Math.max(0, safeTotal - pingsUsed);
-  const pingEfficiency = unusedPings / safeTotal;
-  
-  // Calculate individual components
-  const proximityBonus = Math.round(proximity * PROXIMITY_POINTS_PER_PERCENT);
-  const pingEfficiencyBonus = Math.round(pingEfficiency * PING_EFFICIENCY_MAX);
-  
-  // Time score - ONLY for Challenge mode
-  // Penalty-reducing boons only soften the negative side of the time score.
-  const rawTimeScore = difficulty === 'challenge' ? calculateTimeScore(timeSeconds) : 0;
-  const timeScore = rawTimeScore < 0
-    ? Math.round(rawTimeScore * Math.max(0, timePenaltyMultiplier)) || 0
-    : rawTimeScore;
-  
-  // Perfect target bonus
-  const perfectTargetBonus = proximity === 100 ? PERFECT_TARGET_BONUS : 0;
-  
-  // Chapter mechanic bonus (difficulty-aware)
-  const chapterMechanicBonus = calculateChapterMechanicBonus(
-    chapter,
-    proximity,
-    pingEfficiency,
-    timeSeconds,
-    difficulty
-  );
-  
-  // Replay bonus - reward players who don't use all available replays (only if replays were limited)
-  let replayBonus = 0;
-  // (-1 = unlimited, which earns no bonus)
-  if (replaysAvailable !== undefined && replaysAvailable > 0) {
-    const replaysUnused = replaysAvailable - replaysUsed;
-    if (replaysUnused > 0) {
-      replayBonus = replaysUnused * REPLAY_UNUSED_BONUS;
-    }
-  }
+  const accuracy = Math.round(guess.accuracy * ACCURACY_POINTS_PER_PERCENT);
+  const hitBonus = guess.hit ? HIT_BONUS : 0;
+  const bullseyeBonus = guess.bullseye ? BULLSEYE_BONUS : 0;
+  const sparePingBonus = Number.isFinite(totalPings)
+    ? Math.max(0, totalPings - pingsUsed) * SPARE_PING_BONUS
+    : 0;
 
-  // Hint penalty (Chapters 2-5 only)
-  let hintPenalty = 0;
-  if (hintUsed && chapter > 1) {
-    hintPenalty = HINT_PENALTY;
-  }
-  
-  // Calculate final total
-  const finalScore = 
-    BASE_SCORE + 
-    proximityBonus + 
-    pingEfficiencyBonus + 
-    timeScore + 
-    perfectTargetBonus + 
-    chapterMechanicBonus + 
-    replayBonus +
-    hintPenalty;
-  
+  const rawTime = timed ? calculateTimeScore(timeSeconds) : 0;
+  const timeScore = rawTime < 0 ? Math.round(rawTime * Math.max(0, timePenaltyMultiplier)) || 0 : rawTime;
+
+  const replayBonus = replaysAvailable !== undefined && replaysAvailable > 0
+    ? Math.max(0, replaysAvailable - replaysUsed) * REPLAY_UNUSED_BONUS
+    : 0;
+  const hintPenalty = hintUsed && chapter > 1 ? HINT_PENALTY : 0;
+
+  const total = Math.max(0, accuracy + hitBonus + bullseyeBonus + sparePingBonus + timeScore + replayBonus + hintPenalty);
   return {
-    total: Math.max(0, finalScore),
-    components: {
-      base: BASE_SCORE,
-      proximityBonus,
-      pingEfficiencyBonus,
-      timeScore,
-      perfectTargetBonus,
-      chapterMechanicBonus,
-      replayBonus,
-      hintPenalty,
-    },
-    rank: getRank(Math.max(0, finalScore), difficulty),
+    total,
+    components: { accuracy, hitBonus, bullseyeBonus, sparePingBonus, timeScore, replayBonus, hintPenalty },
+    rank: getRank(total, difficulty),
   };
 }
 
@@ -197,44 +98,33 @@ export interface RankInfo {
   threshold: number;
 }
 
-// Normal Mode Rank Thresholds (lower due to no time score)
+/**
+ * Normal mode. A hit is 800 (A); a bullseye is 900 (S). B (500) is a guess
+ * about two-thirds of a radius outside the rim.
+ */
 export const RANK_THRESHOLDS_NORMAL: RankInfo[] = [
-  { rank: 'SS', threshold: 950 },
-  { rank: 'S+', threshold: 875 },
-  { rank: 'S', threshold: 825 },
-  { rank: 'S-', threshold: 775 },
-  { rank: 'A+', threshold: 725 },
-  { rank: 'A', threshold: 650 },    // Boss level requirement
-  { rank: 'A-', threshold: 600 },   // Progression threshold
-  { rank: 'B+', threshold: 550 },
-  { rank: 'B', threshold: 500 },
-  { rank: 'C+', threshold: 450 },
-  { rank: 'C', threshold: 375 },
+  { rank: 'SS', threshold: 960 },
+  { rank: 'S+', threshold: 920 },
+  { rank: 'S', threshold: 890 },
+  { rank: 'S-', threshold: 850 },
+  { rank: 'A+', threshold: 830 },
+  { rank: 'A', threshold: 800 },    // Boss requirement: land on the contact
+  { rank: 'A-', threshold: 560 },
+  { rank: 'B+', threshold: 530 },
+  { rank: 'B', threshold: 500 },    // Progression requirement
+  { rank: 'C+', threshold: 440 },
+  { rank: 'C', threshold: 380 },
   { rank: 'C-', threshold: 300 },
   { rank: 'D', threshold: 0 },
 ];
 
-// Challenge Mode Rank Thresholds (higher due to time score bonus potential)
-export const RANK_THRESHOLDS_CHALLENGE: RankInfo[] = [
-  { rank: 'SS', threshold: 1150 },
-  { rank: 'S+', threshold: 1075 },
-  { rank: 'S', threshold: 1025 },
-  { rank: 'S-', threshold: 975 },
-  { rank: 'A+', threshold: 925 },
-  { rank: 'A', threshold: 850 },    // Boss level requirement
-  { rank: 'A-', threshold: 800 },
-  { rank: 'B+', threshold: 750 },
-  { rank: 'B', threshold: 700 },    // Progression threshold
-  { rank: 'C+', threshold: 650 },
-  { rank: 'C', threshold: 575 },
-  { rank: 'C-', threshold: 500 },
-  { rank: 'D', threshold: 0 },
-];
+/** Challenge mode: 50 higher across the board, made up with speed. */
+export const RANK_THRESHOLDS_CHALLENGE: RankInfo[] = RANK_THRESHOLDS_NORMAL.map(({ rank, threshold }) => ({
+  rank,
+  threshold: threshold === 0 ? 0 : threshold + 50,
+}));
 
-// Legacy export for backwards compatibility
-export const RANK_THRESHOLDS = RANK_THRESHOLDS_CHALLENGE;
-
-export function getRankThresholds(difficulty: 'normal' | 'challenge' = 'normal'): RankInfo[] {
+export function getRankThresholds(difficulty: Difficulty = 'normal'): RankInfo[] {
   return difficulty === 'challenge' ? RANK_THRESHOLDS_CHALLENGE : RANK_THRESHOLDS_NORMAL;
 }
 
@@ -242,26 +132,18 @@ export function getRankThresholds(difficulty: 'normal' | 'challenge' = 'normal')
 export const PROGRESSION_RANKS = ['SS', 'S+', 'S', 'S-', 'A+', 'A', 'A-', 'B+', 'B'];
 const BOSS_PROGRESSION_RANKS = ['SS', 'S+', 'S', 'S-', 'A+', 'A'];
 
-/**
- * Get rank based on score and difficulty
- */
 /** Display a rank with a real minus sign (ranks are stored as "A-"). */
 export const formatRank = (rank: string) => rank.replace('-', '\u2212');
 
-export function getRank(score: number, difficulty: 'normal' | 'challenge' = 'normal'): string {
-  const thresholds = getRankThresholds(difficulty);
-  for (const { rank, threshold } of thresholds) {
+export function getRank(score: number, difficulty: Difficulty = 'normal'): string {
+  for (const { rank, threshold } of getRankThresholds(difficulty)) {
     if (score >= threshold) return rank;
   }
   return 'D';
 }
 
-/**
- * Check if player can progress to next level
- * Requires B rank or better for normal levels, A rank for boss levels
- */
+/** Regular levels need B or better; boss levels need A (on the contact). */
 export function canProgressToNextLevel(rank: string, isBossLevel: boolean = false): boolean {
-  // Boss levels (every 10th) require A or better; regular levels require B or better.
   return (isBossLevel ? BOSS_PROGRESSION_RANKS : PROGRESSION_RANKS).includes(rank);
 }
 
@@ -306,7 +188,7 @@ export function getRankColor(rank: string): {
 /**
  * Get next rank info (difficulty-aware)
  */
-export function getNextRankInfo(currentRank: string, difficulty: 'normal' | 'challenge' = 'normal'): RankInfo | null {
+export function getNextRankInfo(currentRank: string, difficulty: Difficulty = 'normal'): RankInfo | null {
   const thresholds = getRankThresholds(difficulty);
   const currentIndex = thresholds.findIndex(r => r.rank === currentRank);
   return currentIndex > 0 ? thresholds[currentIndex - 1] : null;
@@ -315,7 +197,7 @@ export function getNextRankInfo(currentRank: string, difficulty: 'normal' | 'cha
 /**
  * Get points needed to reach next rank (difficulty-aware)
  */
-export function getPointsToNextRank(score: number, currentRank: string, difficulty: 'normal' | 'challenge' = 'normal'): number {
+export function getPointsToNextRank(score: number, currentRank: string, difficulty: Difficulty = 'normal'): number {
   const nextRank = getNextRankInfo(currentRank, difficulty);
   return nextRank ? Math.max(0, nextRank.threshold - score) : 0;
 }
@@ -323,7 +205,7 @@ export function getPointsToNextRank(score: number, currentRank: string, difficul
 /**
  * Get progress percentage to next rank
  */
-export function getProgressToNextRank(score: number, currentRank: string, difficulty: 'normal' | 'challenge' = 'normal'): number {
+export function getProgressToNextRank(score: number, currentRank: string, difficulty: Difficulty = 'normal'): number {
   const currentThreshold = getRankThresholds(difficulty).find(r => r.rank === currentRank)?.threshold ?? 0;
   const nextRank = getNextRankInfo(currentRank, difficulty);
   
@@ -365,100 +247,46 @@ export function getRankFlavor(rank: string): string {
 }
 
 /**
- * Generate strategic tips based on performance
+ * Up to two tips based on how the round went.
  */
 export function generateStrategicTips(
   score: ScoreResult,
-  proximity: number,
+  guess: Pick<GuessResult, 'hit' | 'bullseye' | 'accuracy'>,
   pingsUsed: number,
   totalPings: number,
   timeElapsed: number,
   timed: boolean = true
 ): string[] {
   const tips: string[] = [];
-  
-  // Proximity tips
-  if (proximity < 85) {
-    tips.push("Use pings to triangulate the target's position more precisely");
+  if (!guess.hit && pingsUsed < totalPings) {
+    tips.push('Spend your pings. Each one is worth far more in accuracy than the 30 you save');
   }
-  
-  // Ping efficiency tips
-  const pingEfficiency = ((totalPings - pingsUsed) / totalPings) * 100;
-  if (pingEfficiency < 20) {
-    tips.push("Save pings! Higher efficiency means better score");
+  if (!guess.hit && guess.accuracy < 80) {
+    tips.push('Ping from your best guess: the closer you ping, the sharper the echo');
   }
-  
-  // Time tips only matter when time is scored (Challenge mode / timed custom games)
-  if (timed && timeElapsed > 45) {
-    tips.push("Work faster! Time over 45s incurs penalties");
-  } else if (timed && timeElapsed > 15 && timeElapsed < 20) {
-    tips.push("Complete in under 15 seconds to earn time bonus points!");
+  if (guess.hit && !guess.bullseye) {
+    tips.push(`On the contact. Land in its centre third for a bullseye (+${BULLSEYE_BONUS})`);
   }
-  
-  // Speed bonus opportunity
-  if (timed && timeElapsed >= 20 && score.components.timeScore <= 0) {
-    tips.push("Aim for under 15 seconds to earn up to +300 time bonus!");
+  if (timed && timeElapsed > SLOW_TIME_SECONDS) {
+    tips.push(`Past ${SLOW_TIME_SECONDS}s, every second costs 3 points`);
+  } else if (timed && score.components.timeScore === 0 && guess.hit) {
+    tips.push(`Finish under ${FAST_TIME_SECONDS}s for up to +150`);
   }
-  
-  // Perfect target opportunity
-  if (proximity >= 95 && proximity < 100) {
-    tips.push(`So close to 100% for the Perfect Target bonus (+${PERFECT_TARGET_BONUS} pts)!`);
-  }
-  
-  return tips.slice(0, 2); // Show max 2 tips
+  return tips.slice(0, 2);
 }
 
 /**
- * Calculate score for custom games with config adjustments
+ * Custom games use the same scoring. Unlimited pings earn no spare-ping
+ * bonus, and time only counts with the timer on.
  */
 export function calculateCustomScore(
-  proximity: number,
+  guess: GuessResult,
   pingsUsed: number,
-  totalPings: number | typeof Infinity,
+  totalPings: number,
   timeSeconds: number,
   timerEnabled: boolean
 ): ScoreResult {
-  const unusedPings = totalPings === Infinity ? 0 : totalPings - pingsUsed;
-  const pingEfficiency = totalPings === Infinity ? 0 : unusedPings / (totalPings as number);
-  
-  // Calculate components
-  const proximityBonus = Math.round(proximity * PROXIMITY_POINTS_PER_PERCENT);
-  
-  // Ping efficiency: 0 if unlimited
-  const pingEfficiencyBonus = totalPings === Infinity 
-    ? 0 
-    : Math.round(pingEfficiency * PING_EFFICIENCY_MAX);
-  
-  // Time score: 0 if timer disabled
-  const timeScore = timerEnabled ? calculateTimeScore(timeSeconds) : 0;
-  
-  // Perfect target bonus
-  const perfectTargetBonus = proximity === 100 ? PERFECT_TARGET_BONUS : 0;
-  
-  // Calculate total (no chapter mechanic bonus for custom games)
-  const total = Math.max(
-    0,
-    BASE_SCORE + 
-      proximityBonus + 
-      pingEfficiencyBonus + 
-      timeScore + 
-      perfectTargetBonus
-  );
-  
-  return {
-    total,
-    components: {
-      base: BASE_SCORE,
-      proximityBonus,
-      pingEfficiencyBonus,
-      timeScore,
-      perfectTargetBonus,
-      chapterMechanicBonus: 0, // No mechanic bonus in custom games
-      replayBonus: 0,
-      hintPenalty: 0, // No hint penalty in custom games
-    },
-    rank: getRank(total),
-  };
+  return calculateScore(guess, { pingsUsed, totalPings, timeSeconds, timed: timerEnabled });
 }
 
 /**

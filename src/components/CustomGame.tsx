@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { CustomGameConfig, DEFAULT_CUSTOM_CONFIG, getArenaDimensions } from '@/lib/game/customConfig';
 import { generateTargetPosition, getTargetCenter, Position, Target, PhantomTarget } from '@/lib/game/coords';
 import { createCustomDecoys } from '@/lib/game/chapters';
-import { calculateRoundProximity } from '@/lib/game/distance';
+import { measureGuess } from '@/lib/game/distance';
 import { calculateCustomScore, checkWinCondition } from '@/lib/game/scoring';
 import { PostRoundSummary } from './PostRoundSummary';
 import { GameCanvas } from './GameCanvas';
@@ -403,10 +403,11 @@ function CustomGameView({ slotId: activeSlotId, config, resumedSession }: Custom
     if (!finalGuess) return;
     
     const targetCenter = getTargetCenter(target);
-    const proximity = calculateRoundProximity(finalGuess, targetCenter, target.size, arenaSize);
-    const totalPings = config.pingsMode === 'unlimited' ? 10 : config.pingsCount;
+    const guess = measureGuess(finalGuess, targetCenter, target.size);
+    const proximity = guess.accuracy;
+    const totalPings = config.pingsMode === 'unlimited' ? Infinity : config.pingsCount;
     const score = calculateCustomScore(
-      proximity, 
+      guess, 
       pingsUsed, 
       totalPings, 
       finalTime ?? elapsedTime, 

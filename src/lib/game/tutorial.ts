@@ -56,7 +56,7 @@ export const TUTORIAL_STEPS: Record<TutorialStep, {
   },
   scoring: {
     title: 'Understanding Your Score',
-    description: 'Your score is purely skill-based: proximity (5 pts/%, most important), ping efficiency (up to +200), and time (<15s for bonus, 15-45s neutral, >45s penalty). In later chapters, master special mechanics for +100-150 bonuses. Level 10 of each chapter is a boss: fewer pings, a smaller target, and you need an A rank to clear it. Achieve B rank (500+) to progress on other levels—accuracy is mandatory!',
+    description: 'Your score is about landing on the contact: up to 600 for accuracy, +200 for a hit and +100 more for a bullseye in its centre third. Leftover pings add only 30 each, so spend them. In Challenge mode, finishing under 20 seconds adds up to +150. Regular levels need a B (a guess just off the rim); level 10 of each chapter is a boss with fewer pings and a smaller contact, and you have to land on it.',
     action: 'Continue',
   },
   complete: {

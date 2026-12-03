@@ -69,8 +69,13 @@ const SOURCE_DEPTH = 2;
  * How a decoy gives itself away when it answers a ping.
  * - dry: no echo tail at all
  * - clipped: the tail stops after one faint echo
- * - flat: full tail, pitched about 6% low
- * - late: sounds right but arrives 120 ms after it should
+ * - flat: full tail, pitched about 6% below the real echo of the same ping
+ * - late: sounds right but lands at least 120 ms after the real echo
+ *
+ * Flat and late are measured against the real echo (see resolveReturns), so
+ * where a decoy sits can never make it sound like a real contact: a decoy
+ * above you is still flatter than the target, a near decoy still arrives
+ * after it.
  */
 export type EchoTell = 'dry' | 'clipped' | 'flat' | 'late';
 
@@ -107,6 +112,51 @@ export function getReturnShape(tell?: EchoTell): ReturnShape {
  */
 export function getTravelDelay(normalizedDistance: number): number {
   return 0.08 + Math.min(1, Math.max(0, normalizedDistance)) * 0.32;
+}
+
+/** Timing and pitch of one return, before any giveaway is applied. */
+export function getNaturalReturn(userPosition: Position, targetPosition: Position, maxDistance: number) {
+  const direction = getDirection(userPosition, targetPosition);
+  const normalizedDistance = Math.min(direction.distance / Math.max(1, maxDistance), 1);
+  return {
+    normalizedDistance,
+    delay: getTravelDelay(normalizedDistance),
+    // Slightly lower when the contact is below, slightly higher when far
+    pitchModifier: 1 - (direction.verticalRatio * 0.1) + (normalizedDistance * 0.05),
+  };
+}
+
+export interface ResolvedReturn {
+  position: Position;
+  normalizedDistance: number;
+  /** Seconds after the ping */
+  delay: number;
+  /** Multiplies the theme's base frequency */
+  pitchModifier: number;
+  tailCount: number;
+}
+
+/**
+ * Work out when and at what pitch every contact answers a ping. The first
+ * source without a giveaway is the real echo; flat and late decoys are
+ * shaped relative to it.
+ */
+export function resolveReturns(userPosition: Position, sources: EchoSource[], maxDistance: number): ResolvedReturn[] {
+  const real = sources.find(s => !s.tell);
+  const reference = real ? getNaturalReturn(userPosition, real.position, maxDistance) : null;
+  return sources.map(source => {
+    const natural = getNaturalReturn(userPosition, source.position, maxDistance);
+    const shape = getReturnShape(source.tell);
+    let delay = natural.delay;
+    let pitchModifier = natural.pitchModifier;
+    if (source.tell === 'flat') {
+      pitchModifier = Math.min(pitchModifier, reference?.pitchModifier ?? pitchModifier) * shape.pitchMultiplier;
+    }
+    if (source.tell === 'late') {
+      delay = Math.max(delay, reference?.delay ?? delay) + shape.extraDelay;
+    }
+    return { position: source.position, normalizedDistance: natural.normalizedDistance, delay, pitchModifier, tailCount: shape.tailCount };
+  });
 }
 
 export class AudioEngine {
@@ -334,8 +384,8 @@ export class AudioEngine {
     if (!this.ensureRunning()) return;
     const pingTime = this.context!.currentTime;
     this.playOutgoingTick(pingTime);
-    for (const source of sources) {
-      this.scheduleReturn(userPosition, source.position, maxDistance, pingTime, getReturnShape(source.tell));
+    for (const ret of resolveReturns(userPosition, sources, maxDistance)) {
+      this.scheduleReturn(userPosition, ret, maxDistance, pingTime);
     }
   }
 
@@ -365,29 +415,26 @@ export class AudioEngine {
    */
   private scheduleReturn(
     userPosition: Position,
-    targetPosition: Position,
+    ret: ResolvedReturn,
     maxDistance: number,
-    pingTime: number,
-    shape: ReturnShape
+    pingTime: number
   ) {
     const ctx = this.context!;
     const master = this.masterGain!;
     const theme = this.currentTheme;
 
-    const direction = getDirection(userPosition, targetPosition);
-    const normalizedDistance = Math.min(direction.distance / Math.max(1, maxDistance), 1);
-    const sourcePosition = AudioEngine.getRelativeSourcePosition(userPosition, targetPosition, maxDistance);
+    const { normalizedDistance } = ret;
+    const sourcePosition = AudioEngine.getRelativeSourcePosition(userPosition, ret.position, maxDistance);
+    const shape = { tailCount: ret.tailCount };
 
-    // The return arrives after a travel time that grows with distance;
-    // decoys with the "late" giveaway arrive later still.
-    const now = pingTime + getTravelDelay(normalizedDistance) + shape.extraDelay;
+    // The return arrives after a travel time that grows with distance
+    // (late decoys arrive after the real echo; see resolveReturns).
+    const now = pingTime + ret.delay;
     const baseDuration = 0.6;
     const volumeByDistance = Math.max(0.1, 1 - normalizedDistance * 0.7);
     const peakGain = volumeByDistance * 0.6;
 
-    // Pitch: slightly lower when the target is below, slightly higher when far
-    const pitchModifier = 1 - (direction.verticalRatio * 0.1) + (normalizedDistance * 0.05);
-    const baseFreq = theme.baseFrequency * pitchModifier * shape.pitchMultiplier;
+    const baseFreq = theme.baseFrequency * ret.pitchModifier;
 
     const oscillator = ctx.createOscillator();
     oscillator.type = theme.waveform;

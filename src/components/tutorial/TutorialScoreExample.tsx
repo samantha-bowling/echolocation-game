@@ -1,16 +1,24 @@
 import { Trophy, Clock, Target, Zap } from 'lucide-react';
+import { calculateScore, formatRank, getRankColor } from '@/lib/game/scoring';
+
+// A guess on the contact (not the centre), with 2 of 6 pings to spare.
+// Built from the real scoring so the example can't drift from the rules.
+const EXAMPLE_GUESS = { accuracy: 100, hit: true, bullseye: false, missDistance: 0 };
+const EXAMPLE = calculateScore(EXAMPLE_GUESS, { pingsUsed: 4, totalPings: 6, timeSeconds: 28.5 });
 
 export function TutorialScoreExample() {
+  const c = EXAMPLE.components;
+  const color = getRankColor(EXAMPLE.rank);
   return (
     <div className="space-y-4 animate-scale-in">
       {/* Rank Badge */}
       <div className="flex items-center justify-center gap-3">
-        <div className="flex items-center justify-center w-16 h-16 rounded-lg bg-gradient-to-br from-orange-500/20 to-red-600/20 border-2 border-orange-500/50">
-          <span className="text-3xl font-bold text-orange-400">C</span>
+        <div className={`flex items-center justify-center w-16 h-16 rounded-lg border-2 ${color.bg} ${color.border}`}>
+          <span className={`text-3xl font-bold ${color.text}`}>{formatRank(EXAMPLE.rank)}</span>
         </div>
         <div className="text-left">
           <div className="text-sm text-muted-foreground">Total Score</div>
-          <div className="text-3xl font-bold">511</div>
+          <div className="text-3xl font-bold">{EXAMPLE.total}</div>
         </div>
       </div>
 
@@ -19,9 +27,9 @@ export function TutorialScoreExample() {
         <div className="flat-card p-3 space-y-1">
           <div className="flex items-center gap-2">
             <Target className="w-4 h-4 text-primary" />
-            <span className="text-xs text-muted-foreground">Proximity</span>
+            <span className="text-xs text-muted-foreground">Accuracy</span>
           </div>
-          <div className="text-2xl font-bold">92%</div>
+          <div className="text-2xl font-bold">{EXAMPLE_GUESS.accuracy}%</div>
         </div>
 
         <div className="flat-card p-3 space-y-1">
@@ -43,45 +51,42 @@ export function TutorialScoreExample() {
         <div className="flat-card p-3 space-y-1">
           <div className="flex items-center gap-2">
             <Trophy className="w-4 h-4 text-primary" />
-            <span className="text-xs text-muted-foreground">Bonus</span>
+            <span className="text-xs text-muted-foreground">On Contact</span>
           </div>
-          <div className="text-2xl font-bold text-echo-success">+51</div>
+          <div className="text-2xl font-bold text-echo-success">Yes</div>
         </div>
       </div>
 
       {/* Score Breakdown */}
       <div className="flat-card p-4 space-y-2">
         <h3 className="text-sm font-semibold mb-3">Score Breakdown</h3>
-        
+
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
-            <span className="text-muted-foreground">Accuracy Score (92% × 5)</span>
-            <span className="font-medium text-echo-success">+460</span>
+            <span className="text-muted-foreground">Accuracy (100% × 6)</span>
+            <span className="font-medium text-echo-success">+{c.accuracy}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-muted-foreground">Ping Efficiency (2 unused)</span>
-            <span className="font-medium text-echo-success">+66</span>
+            <span className="text-muted-foreground">On contact</span>
+            <span className="font-medium text-echo-success">+{c.hitBonus}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-muted-foreground">Time Score (28.5s)</span>
-            <span className="font-medium text-destructive">-15</span>
+            <span className="text-muted-foreground">Spare pings (2)</span>
+            <span className="font-medium text-echo-success">+{c.sparePingBonus}</span>
           </div>
           <div className="flex justify-between border-t border-border pt-2 font-bold">
             <span>Final Score</span>
-            <span>511</span>
+            <span>{EXAMPLE.total}</span>
           </div>
         </div>
       </div>
 
       {/* Scoring Tips */}
       <div className="text-xs text-muted-foreground space-y-1">
-        <p>• <span className="font-medium">Accuracy is mandatory:</span> 5 points per percent proximity (up to +500)</p>
-        <p>• <span className="font-medium">Conserve pings:</span> Unused pings increase your efficiency bonus (up to +200)</p>
-        <p>• <span className="font-medium">Time Performance:</span> Fast times (&lt;15s) earn bonuses, 15-45s neutral zone, slow times (&gt;45s) get penalties</p>
-        <p>• <span className="font-medium">Chapter Mechanics:</span> In Chapters 2+, master special mechanics for +100-200 bonus points</p>
-        <p>• <span className="font-medium">Boss Levels:</span> Level 10 of each chapter has fewer pings and a smaller target, and needs an A rank or better to clear</p>
-        <p>• <span className="font-medium">No Base Score:</span> Your performance is everything—accuracy is the foundation!</p>
-        <p>• <span className="font-medium">Achieve B rank or better</span> (500+ points) to progress to the next level</p>
+        <p>• <span className="font-medium">Land on the contact:</span> 600 for accuracy plus 200 for a hit, and 100 more for a bullseye in its centre third</p>
+        <p>• <span className="font-medium">Spend your pings:</span> each leftover ping is only worth 30, so listening always pays</p>
+        <p>• <span className="font-medium">Challenge mode:</span> up to +150 for finishing under 20 seconds; after a minute you lose 3 per second</p>
+        <p>• <span className="font-medium">Regular levels</span> need a B (a guess just off the rim). <span className="font-medium">Boss levels</span> need an A: land on the contact</p>
       </div>
     </div>
   );

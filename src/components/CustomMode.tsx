@@ -689,7 +689,7 @@ export function CustomMode() {
                     : 'border-border hover:border-foreground/20'
                 }`}
               >
-                <p className="text-small font-semibold">Proximity Requirement</p>
+                <p className="text-small font-semibold">Accuracy Requirement</p>
                 <p className="text-tiny text-muted-foreground">
                   Must get close enough to the target to proceed
                 </p>
@@ -700,7 +700,7 @@ export function CustomMode() {
               <div className="pt-2 space-y-4 border-t border-border">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <Label className="text-small">Required Proximity</Label>
+                    <Label className="text-small">Required Accuracy</Label>
                     <span className="text-base font-mono">{proximityThreshold}%</span>
                   </div>
                   <Slider

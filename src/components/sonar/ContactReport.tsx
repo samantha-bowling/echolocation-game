@@ -2,10 +2,11 @@ import { useEffect, useMemo } from 'react';
 import confetti from 'canvas-confetti';
 import { formatRank, generateStrategicTips, getPointsToNextRank, getNextRankInfo, getRankFlavor, type ScoreResult } from '@/lib/game/scoring';
 import { cn } from '@/lib/utils';
+import type { GuessResult } from '@/lib/game/distance';
 
 export interface ContactReportProps {
   score: ScoreResult;
-  proximity: number;
+  guess: GuessResult;
   pingsUsed: number;
   totalPings: number;
   timeElapsed: number;
@@ -36,7 +37,7 @@ const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '
  */
 export function ContactReport({
   score,
-  proximity,
+  guess,
   pingsUsed,
   totalPings,
   timeElapsed,
@@ -51,7 +52,7 @@ export function ContactReport({
   const flavor = useMemo(() => getRankFlavor(score.rank), [score.rank]);
   const nextRank = getNextRankInfo(score.rank, difficulty);
   const pointsToNext = getPointsToNextRank(score.total, score.rank, difficulty);
-  const tips = generateStrategicTips(score, proximity, pingsUsed, totalPings, timeElapsed, difficulty === 'challenge');
+  const tips = generateStrategicTips(score, guess, pingsUsed, totalPings, timeElapsed, difficulty === 'challenge');
 
   useEffect(() => {
     if (score.rank === 'SS') {
@@ -79,11 +80,11 @@ export function ContactReport({
           <div>MSN {pad2(missionNumber)} · {missionName.toUpperCase()}</div>
           <div>LVL {pad2(levelInChapter)} OF 10{isBossLevel ? ' · BOSS' : ''}{difficulty === 'challenge' ? ' · CHALLENGE' : ''}</div>
           <div className="mt-4">
-            <ReportLine label="ACCURACY" value={`${proximity}%`} points={signed(c.proximityBonus)} />
-            <ReportLine label="PINGS USED" value={`${pingsUsed}/${totalPings}`} points={signed(c.pingEfficiencyBonus)} />
+            <ReportLine label="ACCURACY" value={`${guess.accuracy}%`} points={signed(c.accuracy)} />
+            <ReportLine label="ON CONTACT" value={guess.hit ? 'YES' : `${guess.missDistance}PX OFF`} points={signed(c.hitBonus)} muted={!guess.hit} />
+            {guess.hit && <ReportLine label="BULLSEYE" value={guess.bullseye ? 'YES' : '—'} points={signed(c.bullseyeBonus)} muted={!guess.bullseye} />}
+            <ReportLine label="SPARE PINGS" value={`${Math.max(0, totalPings - pingsUsed)} OF ${totalPings}`} points={signed(c.sparePingBonus)} muted={c.sparePingBonus === 0} />
             <ReportLine label="TIME" value={`${timeElapsed.toFixed(1)}s`} points={difficulty === 'challenge' ? signed(c.timeScore) : 'n/a'} muted={difficulty !== 'challenge'} />
-            <ReportLine label="PERFECT FIX" value={c.perfectTargetBonus > 0 ? 'YES' : '—'} points={signed(c.perfectTargetBonus)} muted={c.perfectTargetBonus === 0} />
-            {c.chapterMechanicBonus > 0 && <ReportLine label="CHAPTER BONUS" value="" points={signed(c.chapterMechanicBonus)} />}
             {c.replayBonus > 0 && <ReportLine label="REPLAYS SPARED" value="" points={signed(c.replayBonus)} />}
             {c.hintPenalty < 0 && <ReportLine label="HINT USED" value="" points={signed(c.hintPenalty)} />}
           </div>

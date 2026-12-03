@@ -19,12 +19,28 @@ export interface MechanicDetails {
   combinedEffects?: SpecialMechanic[];
 }
 
+/**
+ * How a chapter ramps. Contact size steps down evenly from level 1 to
+ * level 9; pings step down at levels 4 and 7; the boss (level 10) has its own
+ * size and budget. Sizes are for the 800x600 desktop arena (see getArenaScale).
+ */
+export interface ChapterCurve {
+  firstSize: number;
+  lastSize: number;
+  bossSize: number;
+  /** Pings for levels 1-3, 4-6, 7-9 and the boss */
+  pings: [number, number, number, number];
+}
+
 export interface ChapterConfig {
   id: number;
   name: string;
   description: string;
+  /** Pings on the chapter's first level (display) */
   basePings: number;
+  /** Contact size on the chapter's first level (display) */
   targetSize: number;
+  curve: ChapterCurve;
   timeLimit?: number;
   specialMechanic?: SpecialMechanic;
   mechanicDetails?: MechanicDetails;
@@ -41,10 +57,10 @@ export function chapterHasPhantoms(chapter: ChapterConfig): boolean {
 }
 
 /**
- * How a decoy gives itself away, by chapter and level. Gets harder through
- * Chapter 4: dry (no tail) to teach the idea, then a clipped tail, then a flat
- * pitch, and the boss's decoys sound right but arrive late. Chapter 5 mixes
- * flat and late.
+ * How a decoy gives itself away, by chapter and level. Through Chapter 4:
+ * dry (no tail) to teach the idea, then a clipped tail, then flatter than the
+ * real echo, and the boss's decoys sound right but land after it. Chapter 5
+ * mixes flat and late.
  */
 export function getDecoyTell(chapterId: number, level: number, decoyIndex: number = 0): EchoTell {
   const levelInChapter = ((level - 1) % 10) + 1;
@@ -96,9 +112,9 @@ export const CHAPTERS: ChapterConfig[] = [
     id: 1,
     name: 'First Contact',
     description: '👋 Learn the basics of echolocation',
-    // Trimmed from 5: click-relative audio gives direction on every ping
-    basePings: 4,
-    targetSize: 120,
+    basePings: 5,
+    targetSize: 110,
+    curve: { firstSize: 110, lastSize: 56, bossSize: 56, pings: [5, 4, 3, 3] },
     theme: {
       primary: 'hsl(217, 91%, 60%)', // Blue
       secondary: 'hsl(217, 91%, 70%)',
@@ -109,13 +125,14 @@ export const CHAPTERS: ChapterConfig[] = [
   {
     id: 2,
     name: 'Shrinking Echoes',
-    description: '🎯 The target shrinks after each ping',
-    basePings: 4,
-    targetSize: 80,
+    description: '🎯 The contact shrinks with every ping',
+    basePings: 5,
+    targetSize: 100,
+    curve: { firstSize: 100, lastSize: 60, bossSize: 60, pings: [5, 4, 3, 3] },
     specialMechanic: 'shrinking_target',
     mechanicDetails: {
-      shrinkAmount: 3,
-      minTargetSize: 40,
+      shrinkAmount: 4,
+      minTargetSize: 30,
     },
     theme: {
       primary: 'hsl(280, 91%, 60%)', // Purple/Magenta
@@ -127,13 +144,14 @@ export const CHAPTERS: ChapterConfig[] = [
   {
     id: 3,
     name: 'Moving Shadows',
-    description: '🌊 The target drifts after each ping',
-    basePings: 4,
-    targetSize: 90,
+    description: '🌊 The contact drifts between pings, so old echoes go stale',
+    basePings: 5,
+    targetSize: 96,
+    curve: { firstSize: 96, lastSize: 54, bossSize: 50, pings: [5, 4, 3, 3] },
     specialMechanic: 'moving_target',
     mechanicDetails: {
       moveInterval: 1,
-      moveDistance: 30,
+      moveDistance: 26,
     },
     theme: {
       primary: 'hsl(30, 91%, 60%)', // Orange/Amber
@@ -145,10 +163,10 @@ export const CHAPTERS: ChapterConfig[] = [
   {
     id: 4,
     name: 'Echo Interference',
-    description: '👻 Phantom targets appear to confuse you',
-    // Trimmed from 5: click-relative audio gives direction on every ping
-    basePings: 4,
-    targetSize: 100,
+    description: '👻 Hidden decoys answer every ping',
+    basePings: 5,
+    targetSize: 104,
+    curve: { firstSize: 104, lastSize: 64, bossSize: 62, pings: [5, 4, 4, 3] },
     specialMechanic: 'phantom_targets',
     mechanicDetails: {
       phantomCount: 2,
@@ -164,14 +182,15 @@ export const CHAPTERS: ChapterConfig[] = [
     id: 5,
     name: 'Perfect Silence',
     description: '⚡ All mechanics combined - the ultimate challenge',
-    basePings: 3,
-    targetSize: 70,
+    basePings: 5,
+    targetSize: 100,
+    curve: { firstSize: 100, lastSize: 62, bossSize: 60, pings: [5, 4, 4, 3] },
     specialMechanic: 'combined_challenge',
     mechanicDetails: {
-      shrinkAmount: 2,
-      minTargetSize: 35,
+      shrinkAmount: 3,
+      minTargetSize: 30,
       moveInterval: 1,
-      moveDistance: 25,
+      moveDistance: 22,
       phantomCount: 2,
       combinedEffects: ['shrinking_target', 'moving_target', 'phantom_targets'],
     },
@@ -199,38 +218,20 @@ export function getChapterConfig(chapter: number): ChapterConfig {
 }
 
 export function getLevelConfig(chapter: number, level: number): LevelConfig {
-  const chapterConfig = getChapterConfig(chapter);
-  
-  // Check if this is a boss level (every 10th level)
-  const isBossLevel = level % 10 === 0;
-  
-  // Difficulty scales with level within chapter
+  const { curve } = getChapterConfig(chapter);
   const levelInChapter = ((level - 1) % 10) + 1;
-  const difficulty = levelInChapter <= 3 ? 'easy' : levelInChapter <= 7 ? 'medium' : 'hard';
-  
-  // Reduce pings slightly as levels progress
-  const pingReduction = Math.floor(levelInChapter / 3);
-  let pings = Math.max(3, chapterConfig.basePings - pingReduction);
-  
-  // Boss levels have fewer pings
+  const isBossLevel = levelInChapter === 10;
+  const difficulty = levelInChapter <= 3 ? 'easy' : levelInChapter <= 6 ? 'medium' : 'hard';
+
   if (isBossLevel) {
-    pings = Math.max(2, pings - 1);
+    return { chapter, level, pings: curve.pings[3], targetSize: curve.bossSize, difficulty };
   }
-  
-  // Reduce target size slightly as levels progress
-  const sizeReduction = levelInChapter * 4;
-  let targetSize = Math.max(60, chapterConfig.targetSize - sizeReduction);
-  
-  // Boss levels have smaller targets
-  if (isBossLevel) {
-    targetSize = Math.max(50, targetSize - 10);
-  }
-  
+  const step = (curve.lastSize - curve.firstSize) / 8;
   return {
     chapter,
     level,
-    pings,
-    targetSize,
+    pings: curve.pings[levelInChapter <= 3 ? 0 : levelInChapter <= 6 ? 1 : 2],
+    targetSize: Math.round(curve.firstSize + step * (levelInChapter - 1)),
     difficulty,
   };
 }

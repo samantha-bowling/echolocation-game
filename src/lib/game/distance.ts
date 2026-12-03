@@ -54,26 +54,69 @@ export function calculateProximity(
 }
 
 export interface ProximityModifiers {
-  /** Widens the falloff range: >1 means distant guesses lose points more slowly. */
+  /** Widens the falloff: >1 means near misses lose accuracy more slowly. */
   proximityMultiplier?: number;
-  /** Forgives distance near the target: (multiplier - 1) x target radius counts as a direct hit. */
+  /** Enlarges the contact for scoring: 1.2 counts guesses within 1.2 radii as hits. */
   radiusMultiplier?: number;
 }
 
+/** Accuracy reaches 0 this many contact radii outside the rim. */
+export const ACCURACY_FALLOFF_RADII = 4;
+/** Guesses within this fraction of the radius from the centre are bullseyes. */
+export const BULLSEYE_FRACTION = 1 / 3;
+
+export interface GuessResult {
+  /** 0-100. 100 on the contact, falling to 0 at ACCURACY_FALLOFF_RADII outside it. */
+  accuracy: number;
+  /** The guess landed on the contact */
+  hit: boolean;
+  /** The guess landed within a third of the radius of the centre */
+  bullseye: boolean;
+  /** Pixels between the guess and the contact's rim (0 on a hit) */
+  missDistance: number;
+}
+
 /**
- * Score-facing proximity (0-100) for a final guess, including boon modifiers.
- * The base falloff range is 70% of the arena diagonal.
+ * Judge a final guess against the contact itself, so contact size is what
+ * makes a level harder: everything is measured in contact radii.
  */
+export function measureGuess(
+  guess: Position,
+  targetCenter: Position,
+  targetSize: number,
+  modifiers: ProximityModifiers = {}
+): GuessResult {
+  const { proximityMultiplier = 1, radiusMultiplier = 1 } = modifiers;
+  const radius = Math.max(1, targetSize / 2);
+  const scoringRadius = radius * Math.max(1, radiusMultiplier);
+  const distance = calculateDistance(guess, targetCenter);
+  const missDistance = Math.max(0, distance - scoringRadius);
+  const falloff = ACCURACY_FALLOFF_RADII * radius * Math.max(0.1, proximityMultiplier);
+  const hit = missDistance === 0;
+  return {
+    accuracy: hit ? 100 : Math.min(99, Math.round(Math.max(0, 100 - (missDistance / falloff) * 100))),
+    hit,
+    bullseye: distance <= radius * BULLSEYE_FRACTION,
+    missDistance: Math.round(missDistance),
+  };
+}
+
+/** Accuracy (0-100) for a final guess; see measureGuess. */
 export function calculateRoundProximity(
   guess: Position,
   targetCenter: Position,
   targetSize: number,
-  arena: { width: number; height: number },
   modifiers: ProximityModifiers = {}
 ): number {
-  const { proximityMultiplier = 1, radiusMultiplier = 1 } = modifiers;
-  const maxDistance = Math.sqrt(arena.width ** 2 + arena.height ** 2) * 0.7 * proximityMultiplier;
-  const forgiveness = Math.max(0, radiusMultiplier - 1) * (targetSize / 2);
-  const distance = Math.max(0, calculateDistance(guess, targetCenter) - forgiveness);
-  return Math.round(Math.max(0, 100 - (distance / maxDistance) * 100));
+  return measureGuess(guess, targetCenter, targetSize, modifiers).accuracy;
+}
+
+/**
+ * Classic mode sizes are tuned for the 800x600 desktop arena. Smaller arenas
+ * (phones) scale contacts, drift and shrink down with them, because the
+ * audio already scales to the arena.
+ */
+export const REFERENCE_ARENA_DIAGONAL = 1000;
+export function getArenaScale(arena: { width: number; height: number }): number {
+  return Math.min(1, Math.hypot(arena.width, arena.height) / REFERENCE_ARENA_DIAGONAL);
 }

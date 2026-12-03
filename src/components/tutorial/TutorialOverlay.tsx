@@ -263,12 +263,10 @@ export function TutorialOverlay({
                           <div className="flat-card p-3 space-y-1">
                             <div className="flex items-center gap-2">
                               <Trophy className="w-4 h-4 text-primary" />
-                              <span className="text-xs text-muted-foreground">Bonuses</span>
+                              <span className="text-xs text-muted-foreground">On Contact</span>
                             </div>
                             <div className="text-2xl font-bold text-echo-success">
-                              {actualScore.components.pingEfficiencyBonus + actualScore.components.perfectTargetBonus > 0 
-                                ? `+${actualScore.components.pingEfficiencyBonus + actualScore.components.perfectTargetBonus}`
-                                : '0'}
+                              {actualScore.components.bullseyeBonus > 0 ? 'Bullseye' : actualScore.components.hitBonus > 0 ? 'Yes' : 'No'}
                             </div>
                           </div>
                         </div>
@@ -278,24 +276,28 @@ export function TutorialOverlay({
                           <h3 className="text-sm font-semibold mb-3">Your Score Breakdown</h3>
                           
                           <div className="space-y-2 text-sm">
-                            {actualScore.components.proximityBonus > 0 && (
+                            {actualScore.components.accuracy > 0 && (
                               <div className="flex justify-between">
-                                <span className="text-muted-foreground">
-                                  Accuracy Score ({proximity?.toFixed(0)}% × 5)
-                                </span>
-                                <span className="font-medium text-echo-success">
-                                  +{actualScore.components.proximityBonus}
-                                </span>
+                                <span className="text-muted-foreground">{`Accuracy (${proximity?.toFixed(0)}% × 6)`}</span>
+                                <span className="font-medium text-echo-success">+{actualScore.components.accuracy}</span>
                               </div>
                             )}
-                            {actualScore.components.pingEfficiencyBonus > 0 && (
+                            {actualScore.components.hitBonus > 0 && (
                               <div className="flex justify-between">
-                                <span className="text-muted-foreground">
-                                  Ping Efficiency ({totalPings - pingsUsed} unused)
-                                </span>
-                                <span className="font-medium text-echo-success">
-                                  +{actualScore.components.pingEfficiencyBonus}
-                                </span>
+                                <span className="text-muted-foreground">{'On contact'}</span>
+                                <span className="font-medium text-echo-success">+{actualScore.components.hitBonus}</span>
+                              </div>
+                            )}
+                            {actualScore.components.bullseyeBonus > 0 && (
+                              <div className="flex justify-between">
+                                <span className="text-muted-foreground">{'Bullseye'}</span>
+                                <span className="font-medium text-echo-success">+{actualScore.components.bullseyeBonus}</span>
+                              </div>
+                            )}
+                            {actualScore.components.sparePingBonus > 0 && (
+                              <div className="flex justify-between">
+                                <span className="text-muted-foreground">{`Spare pings (${totalPings - pingsUsed})`}</span>
+                                <span className="font-medium text-echo-success">+{actualScore.components.sparePingBonus}</span>
                               </div>
                             )}
                             {actualScore.components.timeScore !== 0 && (
@@ -308,14 +310,6 @@ export function TutorialOverlay({
                                 </span>
                               </div>
                             )}
-                            {actualScore.components.perfectTargetBonus > 0 && (
-                              <div className="flex justify-between">
-                                <span className="text-muted-foreground">Perfect Target</span>
-                                <span className="font-medium text-echo-success">
-                                  +{actualScore.components.perfectTargetBonus}
-                                </span>
-                              </div>
-                            )}
                             <div className="flex justify-between border-t border-border pt-2 font-bold">
                               <span>Final Score</span>
                               <span>{actualScore.total}</span>
@@ -325,13 +319,10 @@ export function TutorialOverlay({
 
                         {/* Scoring Tips */}
                         <div className="text-xs text-muted-foreground space-y-1">
-                          <p>• <span className="font-medium">Accuracy is mandatory:</span> 5 points per percent proximity (up to +500)</p>
-                          <p>• <span className="font-medium">Conserve pings:</span> Unused pings increase your efficiency bonus (up to +200)</p>
-                          <p>• <span className="font-medium">Time Performance:</span> Fast times (&lt;15s) earn bonuses, slow times (&gt;40s) get heavy penalties</p>
-                          <p>• <span className="font-medium">Chapter Mechanics:</span> In Chapters 2+, master special mechanics for +100-200 bonus points</p>
-                          <p>• <span className="font-medium">Boss Levels:</span> Level 10 of each chapter has fewer pings and a smaller target, and needs an A rank or better to clear</p>
-                          <p>• <span className="font-medium">No Base Score:</span> Your performance is everything—accuracy is the foundation!</p>
-                          <p>• <span className="font-medium">Achieve B rank or better</span> (700+ points) to progress to the next level</p>
+                          <p>• <span className="font-medium">Land on the contact:</span> 600 for accuracy plus 200 for a hit, and 100 more for a bullseye in its centre third</p>
+                          <p>• <span className="font-medium">Spend your pings:</span> each leftover ping is only worth 30, so listening always pays</p>
+                          <p>• <span className="font-medium">Challenge mode:</span> up to +150 for finishing under 20 seconds; after a minute you lose 3 per second</p>
+                          <p>• <span className="font-medium">Regular levels</span> need a B (a guess just off the rim). <span className="font-medium">Boss levels</span> need an A: land on the contact</p>
                         </div>
                       </div>
                     </div>

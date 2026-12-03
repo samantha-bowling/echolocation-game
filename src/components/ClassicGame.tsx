@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { generateTargetPosition, getTargetCenter, Position, PhantomTarget, Target } from '@/lib/game/coords';
-import { calculateRoundProximity } from '@/lib/game/distance';
+import { measureGuess, getArenaScale, type GuessResult } from '@/lib/game/distance';
 import { calculateScore, canProgressToNextLevel, ScoreResult } from '@/lib/game/scoring';
 import { getLevelConfig, getChapterFromLevel, getChapterConfig, createPhantomsForChapter } from '@/lib/game/chapters';
 import { ChapterIntro } from './ChapterIntro';
@@ -40,7 +40,7 @@ function formatClock(seconds: number): string {
 
 interface ClassicRoundResult {
   score: ScoreResult;
-  proximity: number;
+  guess: GuessResult;
   pingsUsed: number;
   totalPings: number;
   timeElapsed: number;
@@ -79,7 +79,9 @@ interface RoundSetup {
 
 function createRound(level: number, arena: { width: number; height: number }): RoundSetup {
   const chapter = getChapterFromLevel(level);
-  const target = generateTargetPosition(arena, getLevelConfig(chapter, level).targetSize);
+  // Sizes are tuned for the desktop arena; smaller arenas scale them down
+  const size = Math.round(getLevelConfig(chapter, level).targetSize * getArenaScale(arena));
+  const target = generateTargetPosition(arena, size);
   return {
     target,
     phantoms: createPhantomsForChapter(getChapterConfig(chapter), arena, target, level),
@@ -240,31 +242,24 @@ export function ClassicGame() {
     if (!finalGuess) return;
 
     const timeElapsed = finalTime ?? elapsedTime;
-    const proximity = calculateRoundProximity(
-      finalGuess,
-      getTargetCenter(target),
-      target.size,
-      arenaSize,
-      boonEffects
-    );
-    const scoreData = calculateScore(
-      proximity,
+    const guess = measureGuess(finalGuess, getTargetCenter(target), target.size, boonEffects);
+    const scoreData = calculateScore(guess, {
       pingsUsed,
-      boonEffects.pings,
-      timeElapsed,
+      totalPings: boonEffects.pings,
+      timeSeconds: timeElapsed,
       chapter,
       replaysUsed,
-      boonEffects.replays,
+      replaysAvailable: boonEffects.replays,
       hintUsed,
       difficulty,
-      boonEffects.timePenaltyMultiplier
-    );
+      timePenaltyMultiplier: boonEffects.timePenaltyMultiplier,
+    });
 
     updateChapterStats(chapter, level, pingsUsed, scoreData.total, timeElapsed, scoreData.rank, difficulty);
 
     setScoreResult({
       score: scoreData,
-      proximity,
+      guess,
       pingsUsed,
       totalPings: boonEffects.pings,
       timeElapsed,
@@ -533,7 +528,7 @@ export function ClassicGame() {
               <>
                 <ContactReport
                   score={scoreResult.score}
-                  proximity={scoreResult.proximity}
+                  guess={scoreResult.guess}
                   pingsUsed={scoreResult.pingsUsed}
                   totalPings={scoreResult.totalPings}
                   timeElapsed={scoreResult.timeElapsed}
@@ -597,8 +592,8 @@ export function ClassicGame() {
                 <ConsoleModule className="order-first xl:order-none sm:col-span-2 xl:col-span-1 items-center justify-center gap-4 py-5">
                   {gamePhase === 'pinging' && (
                     <>
-                      <span className="font-stencil font-bold tracking-[0.3em] text-sonar-text/80">MARK CONTACT</span>
-                      <LitButton color="red" width={isMobile ? '100%' : 200} height={isMobile ? 72 : 110} className={cn('text-2xl', isMobile && 'w-full')} onClick={handlePlaceFinalGuess}>
+                      <span className="font-stencil font-bold tracking-[0.3em] text-sonar-text/80">{pingsUsed === 0 ? 'PING FIRST' : 'MARK CONTACT'}</span>
+                      <LitButton color="red" width={isMobile ? '100%' : 200} height={isMobile ? 72 : 110} className={cn('text-2xl', isMobile && 'w-full')} onClick={handlePlaceFinalGuess} disabled={pingsUsed === 0}>
                         PLACE<br />GUESS
                       </LitButton>
                     </>
