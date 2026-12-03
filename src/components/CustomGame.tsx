@@ -3,7 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Pause, Radio, Settings as SettingsIcon, Check, Save, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CustomGameConfig, DEFAULT_CUSTOM_CONFIG, getArenaDimensions } from '@/lib/game/customConfig';
-import { generateTargetPosition, getTargetCenter, Position, Target } from '@/lib/game/coords';
+import { generateTargetPosition, getTargetCenter, Position, Target, PhantomTarget } from '@/lib/game/coords';
+import { createCustomDecoys } from '@/lib/game/chapters';
 import { calculateRoundProximity } from '@/lib/game/distance';
 import { calculateCustomScore, checkWinCondition } from '@/lib/game/scoring';
 import { PostRoundSummary } from './PostRoundSummary';
@@ -151,6 +152,16 @@ function CustomGameView({ slotId: activeSlotId, config, resumedSession }: Custom
   const [target, setTarget] = useState<Target>(() =>
     canRestoreRound ? resumedSession!.target : generateTargetPosition(arenaSize, config.targetSize)
   );
+  // "Decoy Sounds": invisible decoys that answer every ping (revealed after the round)
+  const makeDecoys = useCallback((forTarget: Target): PhantomTarget[] =>
+    config.decoys ? createCustomDecoys(arenaSize, forTarget) : [],
+  [config.decoys, arenaSize]);
+  const [decoys, setDecoys] = useState<PhantomTarget[]>(() => makeDecoys(target));
+  const startNewTarget = () => {
+    const next = generateTargetPosition(arenaSize, config.targetSize);
+    setTarget(next);
+    setDecoys(makeDecoys(next));
+  };
   const [scoreResult, setScoreResult] = useState<CustomRoundResult | null>(resumedSession?.scoreResult || null);
   const [targetMoveCount, setTargetMoveCount] = useState(resumedSession?.targetMoveCount || 0);
   const [showSummaryModal, setShowSummaryModal] = useState(false);
@@ -186,6 +197,7 @@ function CustomGameView({ slotId: activeSlotId, config, resumedSession }: Custom
     initialPings: config.pingsMode === 'unlimited' ? Infinity : config.pingsCount,
     arenaSize,
     target,
+    decoys,
     config,
     replaysAvailable: config.pingReplaysEnabled ? (config.replaysCount === 0 ? -1 : config.replaysCount) : 0,
     initialHistory: canRestoreRound ? resumedSession!.pingHistory : undefined,
@@ -225,6 +237,7 @@ function CustomGameView({ slotId: activeSlotId, config, resumedSession }: Custom
       setCurrentRound(syncedSession.currentRound);
       setRoundScores(syncedSession.roundScores);
       setTarget(syncedSession.target);
+      setDecoys(makeDecoys(syncedSession.target));
       restoreFinalGuess(syncedSession.finalGuess);
       setTargetMoveCount(syncedSession.targetMoveCount);
       setScoreResult(syncedSession.scoreResult);
@@ -246,7 +259,7 @@ function CustomGameView({ slotId: activeSlotId, config, resumedSession }: Custom
       unsubscribeSession();
       unsubscribeTabCount();
     };
-  }, [navigate, restoreFinalGuess]);
+  }, [navigate, restoreFinalGuess, makeDecoys]);
 
   // Throttled save function
   const saveGameThrottled = useCallback(async () => {
@@ -444,7 +457,7 @@ function CustomGameView({ slotId: activeSlotId, config, resumedSession }: Custom
 
     const nextRound = currentRound + 1;
     setCurrentRound(nextRound);
-    setTarget(generateTargetPosition(arenaSize, config.targetSize));
+    startNewTarget();
     resetPings();
     resetPhase();
     resetTimer();
@@ -462,7 +475,7 @@ function CustomGameView({ slotId: activeSlotId, config, resumedSession }: Custom
     
     setCurrentRound(1);
     setRoundScores([]);
-    setTarget(generateTargetPosition(arenaSize, config.targetSize));
+    startNewTarget();
     resetPings();
     resetPhase();
     resetTimer();
@@ -763,6 +776,8 @@ function CustomGameView({ slotId: activeSlotId, config, resumedSession }: Custom
             replaysUsed={replaysUsed}
             canvasRef={canvasRef}
             showTargetMovementIndicator={config.movementMode === 'after-pings'}
+            phantomTargets={decoys}
+            decoysHiddenWhilePlaying
           />
 
           <div className="flex justify-center gap-3">

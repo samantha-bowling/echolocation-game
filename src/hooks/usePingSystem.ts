@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
-import { Position, Target, getTargetCenter, driftTarget } from '@/lib/game/coords';
-import { audioEngine } from '@/lib/audio/engine';
+import { Position, Target, PhantomTarget, getTargetCenter, driftTarget } from '@/lib/game/coords';
+import { audioEngine, type EchoSource } from '@/lib/audio/engine';
 import { CustomGameConfig } from '@/lib/game/customConfig';
 import { ChapterConfig } from '@/lib/game/chapters';
 
@@ -9,6 +9,8 @@ export interface StoredPing {
   targetPosition: Position;
   timestamp: number;
   isReplayed?: boolean;
+  /** Decoys that answered this ping, where they were and how they sounded */
+  decoyReturns?: EchoSource[];
 }
 
 export interface PingSystemOptions {
@@ -17,6 +19,8 @@ export interface PingSystemOptions {
   arenaSize: { width: number; height: number };
   /** May be null while a screen is still setting up its first round. */
   target: Target | null;
+  /** Decoys that answer every ping alongside the real target */
+  decoys?: PhantomTarget[];
   config?: CustomGameConfig;
   chapterConfig?: ChapterConfig;
   /** Replays available this round (-1 = unlimited, 0/undefined = none). */
@@ -40,6 +44,7 @@ export function usePingSystem({
   initialPings,
   arenaSize,
   target,
+  decoys,
   config,
   chapterConfig,
   replaysAvailable,
@@ -64,14 +69,22 @@ export function usePingSystem({
     if (pingsRemaining <= 0) return false;
 
     const targetCenter = getTargetCenter(target);
+    const decoyReturns: EchoSource[] = (decoys ?? [])
+      .filter(d => d.tell)
+      .map(d => ({ position: getTargetCenter(d), tell: d.tell }));
     setPingHistory(prev => [...prev, {
       position: clickPos,
       targetPosition: targetCenter,
       timestamp: Date.now(),
       isReplayed: false,
+      decoyReturns,
     }]);
 
-    audioEngine.playPing(clickPos, targetCenter, getPingMaxDistance(arenaSize));
+    audioEngine.playPingWithReturns(
+      clickPos,
+      [{ position: targetCenter }, ...decoyReturns],
+      getPingMaxDistance(arenaSize)
+    );
 
     // Haptic feedback on mobile
     if ('vibrate' in navigator) {
@@ -116,10 +129,10 @@ export function usePingSystem({
 
     const originalPing = pingHistory[pingIndex];
 
-    // Replay from the ORIGINAL positions
-    audioEngine.playPing(
+    // Replay from the ORIGINAL positions, decoys included
+    audioEngine.playPingWithReturns(
       originalPing.position,
-      originalPing.targetPosition,
+      [{ position: originalPing.targetPosition }, ...(originalPing.decoyReturns ?? [])],
       getPingMaxDistance(arenaSize)
     );
 

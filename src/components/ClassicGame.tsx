@@ -76,7 +76,7 @@ function createRound(level: number, arena: { width: number; height: number }): R
   return {
     target,
     initialTarget: target,
-    phantoms: createPhantomsForChapter(getChapterConfig(chapter), arena, target),
+    phantoms: createPhantomsForChapter(getChapterConfig(chapter), arena, target, level),
   };
 }
 
@@ -152,6 +152,7 @@ export function ClassicGame() {
     initialPings: boonEffects.pings,
     arenaSize,
     target,
+    decoys: phantomTargets,
     chapterConfig,
     replaysAvailable: boonEffects.replays,
     onTargetResize: (resized) => {

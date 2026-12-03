@@ -34,19 +34,53 @@ export interface ChapterConfig {
 }
 
 import { generatePhantomTargets, type GameBounds, type PhantomTarget, type Target } from './coords';
+import type { EchoTell } from '../audio/engine';
 
 export function chapterHasPhantoms(chapter: ChapterConfig): boolean {
   return chapter.specialMechanic === 'phantom_targets' || chapter.specialMechanic === 'combined_challenge';
 }
 
-/** Decoy targets for chapters that use them (empty otherwise). */
+/**
+ * How a decoy gives itself away, by chapter and level. Gets harder through
+ * Chapter 4: dry (no tail) to teach the idea, then a clipped tail, then a flat
+ * pitch, and the boss's decoys sound right but arrive late. Chapter 5 mixes
+ * flat and late.
+ */
+export function getDecoyTell(chapterId: number, level: number, decoyIndex: number = 0): EchoTell {
+  const levelInChapter = ((level - 1) % 10) + 1;
+  if (chapterId === 4) {
+    if (levelInChapter <= 2) return 'dry';
+    if (levelInChapter <= 5) return 'clipped';
+    if (levelInChapter <= 9) return 'flat';
+    return 'late';
+  }
+  if (chapterId === 5) {
+    if (levelInChapter === 10) return 'late';
+    return decoyIndex % 2 === 0 ? 'flat' : 'late';
+  }
+  return 'flat';
+}
+
+/**
+ * Custom mode's "Decoy Sounds": two invisible decoys that answer every ping,
+ * one with a clipped tail and one pitched flat.
+ */
+export function createCustomDecoys(bounds: GameBounds, realTarget: Target): PhantomTarget[] {
+  const tells: EchoTell[] = ['clipped', 'flat'];
+  return generatePhantomTargets(bounds, realTarget, tells.length)
+    .map((phantom, i) => ({ ...phantom, tell: tells[i] }));
+}
+
+/** Decoy targets for chapters that use them (empty otherwise). They answer pings. */
 export function createPhantomsForChapter(
   chapter: ChapterConfig,
   bounds: GameBounds,
-  realTarget: Target
+  realTarget: Target,
+  level: number
 ): PhantomTarget[] {
   if (!chapterHasPhantoms(chapter)) return [];
-  return generatePhantomTargets(bounds, realTarget, chapter.mechanicDetails?.phantomCount || 2);
+  return generatePhantomTargets(bounds, realTarget, chapter.mechanicDetails?.phantomCount || 2)
+    .map((phantom, i) => ({ ...phantom, tell: getDecoyTell(chapter.id, level, i) }));
 }
 
 export interface LevelConfig {
