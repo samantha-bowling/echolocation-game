@@ -1,6 +1,6 @@
 import { Component, ReactNode } from 'react';
-import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { LostContact } from '@/components/sonar/LostContact';
+import { LitButton, RubberKey } from '@/components/sonar/ConsoleParts';
 
 interface Props {
   children: ReactNode;
@@ -44,40 +44,16 @@ export class ErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="min-h-screen flex items-center justify-center p-4 echo-dots">
-          <div className="max-w-md w-full space-y-6 text-center">
-            <AlertTriangle className="w-16 h-16 text-destructive mx-auto" />
-            <div className="space-y-2">
-              <h1 className="text-3xl font-display font-bold">Something went wrong</h1>
-              <p className="text-muted-foreground">
-                We encountered an unexpected error. Don't worry, your progress is safe.
-              </p>
-              {this.state.error && (
-                <details className="text-xs text-left bg-muted p-3 rounded mt-4">
-                  <summary className="cursor-pointer font-mono">Error details</summary>
-                  <pre className="mt-2 overflow-auto">{this.state.error.message}</pre>
-                  {this.state.error.stack && (
-                    <pre className="mt-2 overflow-auto text-[10px]">{this.state.error.stack}</pre>
-                  )}
-                </details>
-              )}
-            </div>
-            <div className="flex gap-3 justify-center">
-              <Button onClick={this.handleReset} size="lg">
-                <RefreshCw className="w-4 h-4 mr-2" />
-                Try Again
-              </Button>
-              <Button 
-                variant="outline" 
-                onClick={() => window.location.href = '/'}
-                size="lg"
-              >
-                <Home className="w-4 h-4 mr-2" />
-                Go Home
-              </Button>
-            </div>
-          </div>
-        </div>
+        <LostContact code="SYSTEM FAULT" message="Something broke on our side. Your progress is saved.">
+          <LitButton color="green" width={220} height={64} className="text-xl" onClick={this.handleReset}>TRY AGAIN</LitButton>
+          <RubberKey className="h-16" onClick={() => { window.location.href = '/'; }}>SURFACE</RubberKey>
+          {this.state.error && (
+            <details className="w-full font-label text-xs text-sonar-dim">
+              <summary className="cursor-pointer tracking-[0.12em]">ERROR DETAILS</summary>
+              <pre className="mt-2 overflow-auto whitespace-pre-wrap">{this.state.error.message}</pre>
+            </details>
+          )}
+        </LostContact>
       );
     }
 

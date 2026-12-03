@@ -1,16 +1,15 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Pause, Radio, Settings as SettingsIcon, Check, Save, Users } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { CustomGameConfig, DEFAULT_CUSTOM_CONFIG, getArenaDimensions } from '@/lib/game/customConfig';
 import { generateTargetPosition, getTargetCenter, Position, Target, PhantomTarget } from '@/lib/game/coords';
 import { createCustomDecoys } from '@/lib/game/chapters';
 import { measureGuess } from '@/lib/game/distance';
 import { calculateCustomScore, checkWinCondition } from '@/lib/game/scoring';
-import { PostRoundSummary } from './PostRoundSummary';
 import { GameCanvas } from './GameCanvas';
-import { GameStats } from './GameStats';
 import { PauseMenu } from './PauseMenu';
+import { ContactReport } from './sonar/ContactReport';
+import { BezelFrame, BrassPlate, ConsoleModule, ConsolePage, DymoLabel, JewelLamp, LitButton, NixieDisplay, PaperSheet, RubberKey, SonarFilterDefs, Stamp, StatusLamp, TapeLabel } from './sonar/ConsoleParts';
+import { encodeConfigToShareCode } from '@/lib/game/customConfig';
 import { recordCustomGame } from '@/lib/game/customStats';
 import { useGameTimer } from '@/hooks/useGameTimer';
 import { usePingSystem } from '@/hooks/usePingSystem';
@@ -164,7 +163,7 @@ function CustomGameView({ slotId: activeSlotId, config, resumedSession }: Custom
   };
   const [scoreResult, setScoreResult] = useState<CustomRoundResult | null>(resumedSession?.scoreResult || null);
   const [targetMoveCount, setTargetMoveCount] = useState(resumedSession?.targetMoveCount || 0);
-  const [showSummaryModal, setShowSummaryModal] = useState(false);
+  const [, setShowSummaryModal] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'idle'>('idle');
   const [isMultiTab, setIsMultiTab] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
@@ -419,7 +418,7 @@ function CustomGameView({ slotId: activeSlotId, config, resumedSession }: Custom
       ? checkWinCondition(proximity, pingsUsed, finalTime ?? elapsedTime, score.total, config.winCondition)
       : true;
     
-    setScoreResult({ ...score, hasWon, proximity });
+    setScoreResult({ ...score, hasWon, proximity, missDistance: guess.missDistance });
 
     // Multi-round handling (unlimited = -1, or check against target)
     if (config.numberOfRounds === -1 || currentRound < config.numberOfRounds) {
@@ -596,32 +595,38 @@ function CustomGameView({ slotId: activeSlotId, config, resumedSession }: Custom
     },
   }, !isPaused);
 
+  const totalPingsForScore = config.pingsMode === 'unlimited' ? Infinity : config.pingsCount;
+  const roundLabel = config.numberOfRounds === -1
+    ? `ROUND ${currentRound}`
+    : `ROUND ${currentRound} OF ${config.numberOfRounds}`;
+  const hasChallenge = !!config.winCondition && config.winCondition.type !== 'none';
+  const resultGuess = scoreResult ? {
+    accuracy: scoreResult.proximity,
+    hit: scoreResult.components.hitBonus > 0,
+    bullseye: scoreResult.components.bullseyeBonus > 0,
+    missDistance: scoreResult.missDistance ?? 0,
+  } : null;
+  const saveLabel = isMultiTab ? 'OPEN IN 2 TABS' : saveStatus === 'saving' ? 'SAVING' : saveStatus === 'saved' ? 'SAVED' : null;
+
   if (gameState === 'summary' && scoreResult) {
-    const totalScore = roundScores.reduce((sum, s) => sum + s.total, 0);
-    
+    const totalScore = roundScores.reduce((sum, r) => sum + r.total, 0);
+    const won = roundScores.filter(r => r.hasWon).length;
     return (
-      <PostRoundSummary
-        score={{ ...scoreResult, total: totalScore }}
-        proximity={scoreResult.proximity}
-        pingsUsed={pingsUsed}
-        totalPings={config.pingsMode === 'unlimited' ? 10 : config.pingsCount}
-        timeElapsed={finalTime ?? elapsedTime}
-        onNext={handleRetry}
+      <DiveLog
+        rounds={roundScores}
+        totalScore={totalScore}
+        winsLabel={hasChallenge ? `${won} of ${roundScores.length} rounds met the challenge` : undefined}
+        shareCode={encodeConfigToShareCode(config)}
         onRetry={handleRetry}
+        onSetup={() => navigate('/custom')}
         onMenu={() => navigate('/')}
-        isCustomGame={true}
-        winCondition={config.winCondition}
-        passedCondition={scoreResult.hasWon}
-        config={config}
-        roundScores={roundScores}
-        gameState={gameState}
       />
     );
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
-      {/* Pause Menu */}
+    <div className="sonar-console min-h-screen flex flex-col relative">
+      <SonarFilterDefs />
       <PauseMenu
         open={isPaused}
         onResume={() => setIsPaused(false)}
@@ -642,228 +647,231 @@ function CustomGameView({ slotId: activeSlotId, config, resumedSession }: Custom
         currentRound={currentRound}
         totalRounds={config.numberOfRounds === -1 ? undefined : config.numberOfRounds}
         pingsUsed={pingsUsed}
-        pingsRemaining={pingsRemaining}
+        pingsRemaining={config.pingsMode === 'unlimited' ? undefined : pingsRemaining}
         elapsedTime={elapsedTime}
       />
 
-      <header className="border-b border-border p-4">
-        <div className={cn("mx-auto relative", isMobile ? "max-w-full" : "max-w-6xl")}>
-          <div className="flex items-center justify-between">
-            {/* Left: Pause Button */}
-            <Button variant="ghost" size="sm" onClick={() => setIsPaused(true)} className="hover-lift">
-              <Pause className="w-4 h-4" />
-              {!isMobile && <span className="ml-2">Pause</span>}
-            </Button>
-            
-            {/* Center: Game Title */}
-            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-              <div className="flex items-center gap-2">
-                <Radio className="w-5 h-5 text-primary" />
-                <p className={cn("font-display font-semibold whitespace-nowrap", isMobile ? "text-lg" : "text-heading-3")}>
-                  Custom Game
-                  {config.numberOfRounds > 1 && ` (${currentRound}/${config.numberOfRounds})`}
-                  {config.numberOfRounds === -1 && ` (Round ${currentRound})`}
-                </p>
-              </div>
+      <div className="mx-auto w-full max-w-[1320px] px-4 xl:px-8 py-5 flex flex-col gap-5">
+        <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+          <BrassPlate className="hidden md:block text-lg xl:text-xl">ECHO)))LOCATION · LOCATOR MK I</BrassPlate>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <TapeLabel className="text-lg xl:text-xl">CUSTOM DIVE · {roundLabel}</TapeLabel>
+            {saveLabel && <span className="flex items-center gap-2"><StatusLamp color={isMultiTab ? 'amber' : 'green'} size={12} /><DymoLabel>{saveLabel}</DymoLabel></span>}
+          </div>
+          <div className="flex items-end gap-5">
+            <div className="flex flex-col items-center gap-2">
+              <RubberKey className="h-11 px-4 text-sm" onClick={handleManualSave}>SAVE</RubberKey>
+              <DymoLabel>GAME</DymoLabel>
             </div>
-            
-            {/* Right: Manual Save + Settings */}
-            <div className="flex items-center gap-2">
-              <Button 
-                variant="outline" 
-                size="sm" 
-                onClick={handleManualSave}
-                className="hover-lift"
-                title="Save progress manually"
-              >
-                <Save className="w-4 h-4" />
-                {!isMobile && <span className="ml-2">Save</span>}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => navigate('/settings')} className="hover-lift">
-                <SettingsIcon className="w-4 h-4" />
-              </Button>
+            <div className="flex flex-col items-center gap-2">
+              <RubberKey className="h-11 w-11 px-0" onClick={() => setIsPaused(true)} aria-label="Pause">
+                <span aria-hidden="true" className="flex gap-1"><span className="w-1.5 h-4 bg-sonar-text rounded-sm" /><span className="w-1.5 h-4 bg-sonar-text rounded-sm" /></span>
+              </RubberKey>
+              <DymoLabel>HOLD</DymoLabel>
             </div>
           </div>
-          
-          {/* Save Status Indicator (positioned below header on mobile, inline on desktop) */}
-          {!isMobile && (
-            <div className="absolute right-0 top-full mt-1 flex items-center gap-3 text-xs">
-              {/* Multi-tab indicator */}
-              {isMultiTab && (
-                <div className="flex items-center gap-1.5 text-accent animate-fade-in">
-                  <Users className="w-3 h-3" />
-                  <span>Multi-tab active</span>
-                </div>
-              )}
-              
-              {/* Save status */}
-              {saveStatus === 'saving' && (
-                <div className="flex items-center gap-1.5 text-muted-foreground animate-fade-in">
-                  <div className="w-2 h-2 bg-accent rounded-full animate-pulse" />
-                  <span>Auto-saving...</span>
-                </div>
-              )}
-              {saveStatus === 'saved' && (
-                <div className="flex items-center gap-1.5 text-accent animate-fade-in">
-                  <Check className="w-3 h-3" />
-                  <span>Saved</span>
-                </div>
-              )}
-            </div>
-          )}
-          
-          {/* Mobile: Multi-tab and save status below */}
-          {isMobile && (isMultiTab || saveStatus !== 'idle') && (
-            <div className="flex justify-center mt-2 gap-3">
-              {isMultiTab && (
-                <div className="text-xs flex items-center gap-1.5 text-accent">
-                  <Users className="w-3 h-3" />
-                  <span>Multi-tab</span>
-                </div>
-              )}
-              
-              {saveStatus !== 'idle' && (
-                <div className="text-xs text-muted-foreground flex items-center gap-1.5">
-                  {saveStatus === 'saving' && (
-                    <>
-                      <div className="w-2 h-2 bg-accent rounded-full animate-pulse" />
-                      <span>Saving...</span>
-                    </>
-                  )}
-                  {saveStatus === 'saved' && (
-                    <>
-                      <Check className="w-3 h-3 text-accent" />
-                      <span className="text-accent">Saved</span>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </header>
+        </header>
 
-      <div className="flex-1 flex flex-col items-center justify-center p-4 md:p-6">
-        <div className={cn("space-y-4 md:space-y-6 w-full", isMobile ? "max-w-full" : "max-w-4xl")}>
-          <GameStats
-            pingsRemaining={pingsRemaining}
-            pingsUsed={pingsUsed}
-            elapsedTime={elapsedTime}
-            finalTime={finalTime}
-            timerEnabled={config.timerEnabled}
-            pingsMode={config.pingsMode}
-          />
+        <div className="flex flex-col xl:flex-row gap-6 items-center xl:items-start justify-center">
+          <BezelFrame padding={isMobile ? 10 : 24} className="flex-none">
+            <GameCanvas
+              arenaSize={arenaSize}
+              target={target}
+              pingHistory={pingHistory}
+              finalGuess={finalGuess}
+              gamePhase={gamePhase}
+              gameState={gameState}
+              showHint={showHint}
+              currentHint={currentHint}
+              targetMoveCount={targetMoveCount}
+              showPingLocations={config.showPingLocations}
+              onCanvasClick={handleCanvasClick}
+              onPingReplay={config.pingReplaysEnabled ? handleReplayPing : undefined}
+              replaysRemaining={replaysRemaining}
+              replaysUsed={replaysUsed}
+              canvasRef={canvasRef}
+              showTargetMovementIndicator={config.movementMode === 'after-pings'}
+              phantomTargets={decoys}
+            />
+          </BezelFrame>
 
-          {showHint && currentHint && config.hintsEnabled && (
-            <div className="flat-card bg-accent/20 border-accent/50 backdrop-blur-sm animate-fade-in">
-              <p className="text-small text-accent-foreground">{currentHint.message}</p>
-            </div>
-          )}
-
-          <GameCanvas
-            arenaSize={arenaSize}
-            target={target}
-            pingHistory={pingHistory}
-            finalGuess={finalGuess}
-            gamePhase={gamePhase}
-            gameState={gameState}
-            showHint={showHint}
-            currentHint={currentHint}
-            targetMoveCount={targetMoveCount}
-            showPingLocations={config.showPingLocations}
-            onCanvasClick={handleCanvasClick}
-            onPingReplay={config.pingReplaysEnabled ? handleReplayPing : undefined}
-            replaysRemaining={replaysRemaining}
-            replaysUsed={replaysUsed}
-            canvasRef={canvasRef}
-            showTargetMovementIndicator={config.movementMode === 'after-pings'}
-            phantomTargets={decoys}
-          />
-
-          <div className="flex justify-center gap-3">
-            {gamePhase === 'pinging' && (
-              <Button 
-                size={isMobile ? "lg" : "default"} 
-                onClick={handlePlaceFinalGuess} 
-                disabled={pingsUsed === 0}
-                className={cn("hover-lift", isMobile && "min-h-[48px] px-8")}
-              >
-                Place Final Guess
-              </Button>
-            )}
-            {gamePhase === 'placing' && (
-              <div className="text-center space-y-3">
-                <p className="text-small text-muted-foreground">Click on the canvas to place your guess</p>
-                <Button 
-                  variant="outline" 
-                  size={isMobile ? "lg" : "default"} 
-                  onClick={handleGoBackToPinging}
-                  className={isMobile ? "min-h-[48px]" : ""}
-                >
-                  Back to Pinging
-                </Button>
-              </div>
-            )}
-            {gamePhase === 'confirming' && finalGuess && (
+          <aside aria-label={gameState === 'round-transition' ? 'Round result' : 'Controls'} className="w-full max-w-[860px] xl:w-[340px] flex flex-col gap-4">
+            {gameState === 'round-transition' && scoreResult && resultGuess ? (
               <>
-                <Button 
-                  variant="outline" 
-                  size={isMobile ? "lg" : "default"} 
-                  onClick={handleRepositionGuess}
-                  className={isMobile ? "min-h-[48px]" : ""}
-                >
-                  Reposition
-                </Button>
-                <Button 
-                  size={isMobile ? "lg" : "default"} 
-                  onClick={handleSubmitGuess} 
-                  className={cn("hover-lift", isMobile && "min-h-[48px]")}
-                >
-                  Confirm & Submit
-                </Button>
+                <ContactReport
+                  score={scoreResult}
+                  guess={resultGuess}
+                  pingsUsed={pingsUsed}
+                  totalPings={totalPingsForScore}
+                  timeElapsed={finalTime ?? elapsedTime}
+                  missionNumber={0}
+                  missionName="CUSTOM"
+                  levelInChapter={currentRound}
+                  difficulty="normal"
+                  isBossLevel={false}
+                  passed={scoreResult.hasWon}
+                  timed={config.timerEnabled}
+                  headerLines={['CUSTOM DIVE', roundLabel]}
+                  statusText={hasChallenge ? (scoreResult.hasWon ? 'CHALLENGE MET' : 'CHALLENGE MISSED') : 'ROUND LOGGED'}
+                />
+                <div className="flex flex-wrap items-start justify-center xl:justify-start gap-5 pt-2">
+                  <div className="flex flex-col items-center gap-2.5">
+                    <LitButton color="green" width={200} height={64} className="text-xl" onClick={handleNextRound}>NEXT ROUND</LitButton>
+                    <DymoLabel>KEY N</DymoLabel>
+                  </div>
+                  <div className="flex flex-col items-center gap-2.5 pt-2">
+                    <RubberKey onClick={handleRetry}>RESTART</RubberKey>
+                    <DymoLabel>KEY R</DymoLabel>
+                  </div>
+                  <div className="flex flex-col items-center gap-2.5 pt-2">
+                    <RubberKey onClick={handleQuitGame}>SURFACE</RubberKey>
+                    <DymoLabel>MENU</DymoLabel>
+                  </div>
+                </div>
               </>
-            )}
-          </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-4">
+                <ConsoleModule label={config.pingsMode === 'unlimited' ? 'PINGS SENT' : 'PING CHG'}>
+                  {config.pingsMode === 'unlimited' ? (
+                    <NixieDisplay size="sm" value={String(pingsUsed).padStart(2, '0')} label={`${pingsUsed} pings sent`} />
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-3">
+                      {config.pingsCount <= 10 && Array.from({ length: config.pingsCount }, (_, i) => (
+                        <JewelLamp key={i} on={i >= config.pingsCount - pingsRemaining} size={isMobile ? 28 : 32} />
+                      ))}
+                      <span className="font-stencil text-lg tracking-[0.08em]" aria-label={`${pingsRemaining} of ${config.pingsCount} pings left`}>{pingsRemaining} / {config.pingsCount}</span>
+                    </div>
+                  )}
+                </ConsoleModule>
 
-          {/* View Summary Button Overlay (for round transition) */}
-          {gameState === 'round-transition' && scoreResult && !showSummaryModal && (
-            <div className="flex justify-center">
-              <Button
-                size="lg"
-                onClick={() => setShowSummaryModal(true)}
-                className="hover-lift animate-bounce-subtle shadow-glow"
-              >
-                View Summary
-              </Button>
-            </div>
-          )}
+                <ConsoleModule label={config.timerEnabled ? 'ELAPSED' : 'CLOCK'}>
+                  {config.timerEnabled
+                    ? <NixieDisplay value={formatClock(finalTime ?? elapsedTime)} label={`Elapsed ${(finalTime ?? elapsedTime).toFixed(1)} seconds`} size={isMobile ? 'sm' : 'md'} />
+                    : <span className="font-stencil text-lg tracking-[0.08em]">OFF · TAKE YOUR TIME</span>}
+                </ConsoleModule>
+
+                {decoys.length > 0 && (
+                  <ConsoleModule label="RETURNS" className="flex-row items-center">
+                    <NixieDisplay value={pingsUsed > 0 ? String(decoys.length + 1) : '0'} label={`${pingsUsed > 0 ? decoys.length + 1 : 0} echoes on the last ping`} size="sm" />
+                    <span className="text-sm text-sonar-dim leading-snug">Echoes per ping. Only one is the real contact.</span>
+                  </ConsoleModule>
+                )}
+
+                {config.hintsEnabled && (
+                  <ConsoleModule label="HINT">
+                    {showHint && currentHint
+                      ? <span className="font-marker text-lg text-sonar-grease leading-snug" style={{ filter: 'url(#sonar-grease)' }}>{currentHint.message}</span>
+                      : <RubberKey className="self-start h-11 text-sm" onClick={() => setShowHint(true)}>SHOW HINT</RubberKey>}
+                  </ConsoleModule>
+                )}
+
+                <ConsoleModule className="order-first xl:order-none sm:col-span-2 xl:col-span-1 items-center justify-center gap-4 py-5">
+                  {gamePhase === 'pinging' && (
+                    <>
+                      <span className="font-stencil font-bold tracking-[0.3em] text-sonar-text/80">{pingsUsed === 0 ? 'PING FIRST' : 'MARK CONTACT'}</span>
+                      <LitButton color="red" width={isMobile ? '100%' : 200} height={isMobile ? 72 : 110} className={cn('text-2xl', isMobile && 'w-full')} onClick={handlePlaceFinalGuess} disabled={pingsUsed === 0}>
+                        PLACE<br />GUESS
+                      </LitButton>
+                    </>
+                  )}
+                  {gamePhase === 'placing' && (
+                    <>
+                      <span className="font-marker text-xl text-sonar-grease text-center" style={{ filter: 'url(#sonar-grease)' }}>click the scope to mark it</span>
+                      <RubberKey onClick={handleGoBackToPinging}>BACK TO PINGING</RubberKey>
+                    </>
+                  )}
+                  {gamePhase === 'confirming' && finalGuess && (
+                    <>
+                      <LitButton color="green" width={isMobile ? '100%' : 200} height={isMobile ? 72 : 96} className={cn('text-2xl', isMobile && 'w-full')} onClick={handleSubmitGuess}>
+                        CONFIRM
+                      </LitButton>
+                      <RubberKey onClick={handleRepositionGuess}>REPOSITION</RubberKey>
+                    </>
+                  )}
+                </ConsoleModule>
+              </div>
+            )}
+          </aside>
         </div>
       </div>
-
-      {/* Post Round Summary Modal (for round transition) */}
-      {gameState === 'round-transition' && scoreResult && showSummaryModal && (
-        <PostRoundSummary
-          score={scoreResult}
-          proximity={scoreResult.proximity}
-          pingsUsed={pingsUsed}
-          totalPings={config.pingsMode === 'unlimited' ? 10 : config.pingsCount}
-          timeElapsed={finalTime ?? elapsedTime}
-          onNext={handleNextRound}
-          onRetry={handleNextRound}
-        onMenu={() => navigate('/')}
-        onClose={() => setShowSummaryModal(false)}
-        isCustomGame={true}
-        showNextButton={true}
-        nextButtonLabel={`Continue to Round ${currentRound + 1}`}
-        winCondition={config.winCondition}
-        passedCondition={scoreResult.hasWon}
-        config={config}
-        currentRound={currentRound}
-        totalRounds={config.numberOfRounds}
-        roundScores={roundScores}
-        gameState={gameState}
-      />
-      )}
     </div>
+  );
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** Elapsed seconds as mm:ss.t for the nixie tubes */
+function formatClock(seconds: number): string {
+  const s = Math.max(0, seconds);
+  const minutes = Math.floor(s / 60);
+  const rest = s - minutes * 60;
+  return `${pad2(minutes)}:${pad2(Math.floor(rest))}.${Math.floor((rest % 1) * 10)}`;
+}
+
+/** End of a custom game: every round on one log sheet, plus the setup's share code. */
+function DiveLog({ rounds, totalScore, winsLabel, shareCode, onRetry, onSetup, onMenu }: {
+  rounds: Array<{ total: number; proximity: number; pingsUsed: number; hasWon: boolean }>;
+  totalScore: number;
+  winsLabel?: string;
+  shareCode: string;
+  onRetry: () => void;
+  onSetup: () => void;
+  onMenu: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(shareCode);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard unavailable */
+    }
+  };
+  const avgAccuracy = rounds.length ? Math.round(rounds.reduce((n, r) => n + r.proximity, 0) / rounds.length) : 0;
+
+  return (
+    <ConsolePage title="DIVE LOG" onBack={onMenu}>
+      <div className="flex flex-col lg:flex-row gap-8 items-start">
+        <PaperSheet rotate={-0.8} className="w-full lg:w-[620px] lg:flex-none px-6 py-8 sm:px-10 sm:py-10 text-[16px] sm:text-[17px] leading-8" aria-label="Dive log">
+          <Stamp color="blue" className="absolute right-6 top-6 text-base" rotate={8}>DIVE COMPLETE</Stamp>
+          <div style={{ filter: 'url(#sonar-ink)' }}>
+            <div className="text-[13px] tracking-[0.22em] pr-36">CUSTOM DIVE</div>
+            <h2 className="mt-2 mb-0 font-stencil font-bold text-3xl sm:text-4xl">{rounds.length} ROUND{rounds.length === 1 ? '' : 'S'} · {totalScore.toLocaleString()}</h2>
+            <p className="mt-2 mb-0">Average accuracy {avgAccuracy}%{winsLabel ? `. ${winsLabel}.` : '.'}</p>
+            <table className="mt-5 w-full border-collapse">
+              <thead><tr className="text-[12px] tracking-[0.14em] text-left"><th className="font-normal">ROUND</th><th className="font-normal text-right pr-4">SCORE</th><th className="font-normal text-right pr-4">ACC</th><th className="font-normal text-right pr-4">PINGS</th>{winsLabel && <th className="font-normal text-center">RESULT</th>}</tr></thead>
+              <tbody>
+                {rounds.map((r, i) => (
+                  <tr key={i}>
+                    <td>{pad2(i + 1)}</td><td className="text-right pr-4">{r.total}</td><td className="text-right pr-4">{r.proximity}%</td><td className="text-right pr-4">{r.pingsUsed}</td>
+                    {winsLabel && <td className={cn('text-center', r.hasWon ? 'text-sonar-stamp-blue' : 'text-sonar-stamp')}>{r.hasWon ? 'MET' : 'MISSED'}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </PaperSheet>
+        <div className="flex-1 min-w-0 flex flex-col gap-6 w-full">
+          <ConsoleModule label="SHARE THIS SETUP" className="px-5 py-5 gap-3">
+            <p className="m-0 font-typewriter text-sm text-sonar-dim">Anyone with this code can load the same dive in Custom.</p>
+            <div className="flex gap-3">
+              <code className="flex-1 min-w-0 break-all rounded bg-[#070707] px-3 py-3 font-label text-xs tracking-[0.06em] sonar-phosphor-text max-h-28 overflow-y-auto" style={{ boxShadow: 'inset 0 2px 6px rgba(0,0,0,1)' }}>{shareCode}</code>
+              <RubberKey className="h-12 text-sm" onClick={copy}>{copied ? 'COPIED' : 'COPY'}</RubberKey>
+            </div>
+          </ConsoleModule>
+          <div className="flex flex-wrap items-end gap-5">
+            <LitButton color="green" width={240} height={80} className="text-2xl" onClick={onRetry} autoFocus>
+              <span>DIVE AGAIN</span>
+              <span className="text-[12px] tracking-[0.22em] mt-1">SAME SETUP</span>
+            </LitButton>
+            <div className="flex flex-col gap-4 px-1 pb-1">
+              <RubberKey className="h-12 w-44 text-base" onClick={onSetup}>NEW SETUP</RubberKey>
+              <RubberKey className="h-12 w-44 text-base" onClick={onMenu}>SURFACE</RubberKey>
+            </div>
+          </div>
+        </div>
+      </div>
+    </ConsolePage>
   );
 }

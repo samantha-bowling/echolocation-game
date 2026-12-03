@@ -258,7 +258,7 @@ export function generateStrategicTips(
   timed: boolean = true
 ): string[] {
   const tips: string[] = [];
-  if (!guess.hit && pingsUsed < totalPings) {
+  if (!guess.hit && Number.isFinite(totalPings) && pingsUsed < totalPings) {
     tips.push('Spend your pings. Each one is worth far more in accuracy than the 30 you save');
   }
   if (!guess.hit && guess.accuracy < 80) {

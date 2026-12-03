@@ -18,6 +18,8 @@ export interface DifficultyStats {
   perfectRounds: number;
   bestPingCount: number;
   fastestTime: number;
+  /** Best cleared score and grade per level in the chapter (1-10) */
+  levelBest?: Record<number, { score: number; rank: string }>;
 }
 
 export interface ChapterStats {
@@ -183,6 +185,13 @@ export function updateChapterStats(
       difficultyStats.bestRank = rank;
     }
     
+    // Best score and grade for this level (for the commendation and logbook)
+    const levelBest = difficultyStats.levelBest ?? {};
+    if (!levelBest[levelInChapter] || score > levelBest[levelInChapter].score) {
+      levelBest[levelInChapter] = { score, rank };
+    }
+    difficultyStats.levelBest = levelBest;
+
     // Track best ping efficiency
     difficultyStats.bestPingCount = Math.min(difficultyStats.bestPingCount, pings);
     
@@ -251,3 +260,10 @@ export function setDifficultyPreference(difficulty: 'normal' | 'challenge') {
   localStorage.setItem('echo_difficulty_preference', difficulty);
 }
 
+
+/** Drop cached stats and progress (after a reset). */
+export function invalidateChapterStatsCache() {
+  statsCache = null;
+  progressCache = null;
+  cacheTimestamp = 0;
+}

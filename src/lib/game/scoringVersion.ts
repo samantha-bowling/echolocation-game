@@ -15,6 +15,11 @@ const PROGRESS_KEYS = [
   'echo_custom_active_session',
 ];
 
+/** Wipe campaign progress, grades and the logbook (Settings → Reset). Settings are kept. */
+export function resetAllProgress(storage: Storage = localStorage): void {
+  PROGRESS_KEYS.forEach(key => storage.removeItem(key));
+}
+
 /** Clear progress saved under an older scoring version. Returns true if it did. */
 export function resetProgressIfScoringChanged(storage: Storage = localStorage): boolean {
   try {

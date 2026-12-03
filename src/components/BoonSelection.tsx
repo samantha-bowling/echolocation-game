@@ -1,11 +1,8 @@
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Boon, getBoonsByArchetype } from '@/lib/game/boons';
-import { Sparkles } from 'lucide-react';
+import { Boon, getBoonsByArchetype, type BoonArchetype } from '@/lib/game/boons';
+import { ConsoleSheet } from '@/components/sonar/ConsoleSheet';
+import { BrassPlate, DymoLabel, LitButton, RubberKey, Stamp, TapeLabel } from '@/components/sonar/ConsoleParts';
 import { cn } from '@/lib/utils';
-import { getBoonIcon } from './boonIcons';
 
 interface BoonSelectionProps {
   precisionBoon: Boon;
@@ -20,285 +17,99 @@ interface BoonSelectionProps {
   currentActiveBoon?: string;
 }
 
+const ARCHETYPES: { id: BoonArchetype; label: string }[] = [
+  { id: 'precision', label: 'PRECISION' },
+  { id: 'efficiency', label: 'EFFICIENCY' },
+  { id: 'adaptability', label: 'ADAPTABILITY' },
+];
+
+/** One requisition slip. Click to pick it. */
+function Slip({ boon, archetype, chosen, inUse, onPick, rotate, compact }: {
+  boon: Boon; archetype: string; chosen: boolean; inUse: boolean; onPick: () => void; rotate: number; compact?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={chosen}
+      onClick={onPick}
+      className={cn(
+        'sonar-paper relative text-left font-typewriter text-sonar-ink border-0 cursor-pointer w-full',
+        compact ? 'px-5 py-5 min-h-[150px]' : 'px-6 py-7 min-h-[260px] sm:min-h-[340px]',
+        'transition-transform duration-150 hover:-translate-y-1 focus-visible:outline focus-visible:outline-4 focus-visible:outline-sonar-amber',
+      )}
+      style={{ transform: `rotate(${rotate}deg)`, boxShadow: '0 14px 26px rgba(0,0,0,0.6)' }}
+    >
+      {!compact && <span aria-hidden="true" className="sonar-tape absolute left-1/2 -top-3.5 w-28 h-7 -ml-14 -rotate-3" />}
+      <span className="block" style={{ filter: 'url(#sonar-ink)' }}>
+        <span className="block text-[11px] tracking-[0.22em]">REQUISITION · {archetype}</span>
+        <span className={cn('block font-stencil font-bold leading-[1.05]', compact ? 'mt-2 text-xl' : 'mt-4 text-[28px] sm:text-[32px]')}>{boon.name.toUpperCase()}</span>
+        <span className={cn('block', compact ? 'mt-2 text-sm leading-5' : 'mt-4 text-[16px] leading-6')}>{boon.description}</span>
+      </span>
+      {chosen && (
+        <span aria-hidden="true" className={cn('absolute border-[3px] border-[#2C3D8A] rounded-[50%] opacity-80 -rotate-3', compact ? 'left-2 top-8 w-[85%] h-11' : 'left-2 top-[68px] w-[88%] h-[58px] sm:h-[64px]')} />
+      )}
+      <span className={cn('absolute left-6 right-6 flex items-end justify-between text-[11px] tracking-[0.14em]', compact ? 'bottom-3' : 'bottom-5')}>
+        <span>{inUse ? 'IN USE' : 'FORM 7-B'}</span>
+        <Stamp color="blue" className="text-xs" rotate={-4}>{chosen ? 'APPROVED' : 'PENDING'}</Stamp>
+      </span>
+    </button>
+  );
+}
+
+/** The supply office: pick one piece of kit (a boon) for the mission. */
 export function BoonSelection({
-  precisionBoon,
-  efficiencyBoon,
-  adaptabilityBoon,
-  onConfirm,
-  onSkip,
-  chapterName,
-  showAllBoons = false,
-  unlockedBoons = [],
-  context = 'chapter-complete',
-  currentActiveBoon,
+  precisionBoon, efficiencyBoon, adaptabilityBoon, onConfirm, onSkip, chapterName,
+  showAllBoons = false, unlockedBoons = [], context = 'chapter-complete', currentActiveBoon,
 }: BoonSelectionProps) {
-  const [selectedBoon, setSelectedBoon] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const swapping = context === 'mid-game-swap';
 
-  // Prepare boons to display based on mode
-  const displayBoons = showAllBoons && unlockedBoons.length > 0
-    ? {
-        precision: unlockedBoons.filter(b => 
-          getBoonsByArchetype('precision').map(ab => ab.id).includes(b.id)
-        ),
-        efficiency: unlockedBoons.filter(b => 
-          getBoonsByArchetype('efficiency').map(ab => ab.id).includes(b.id)
-        ),
-        adaptability: unlockedBoons.filter(b => 
-          getBoonsByArchetype('adaptability').map(ab => ab.id).includes(b.id)
-        ),
-      }
-    : {
-        precision: [precisionBoon],
-        efficiency: [efficiencyBoon],
-        adaptability: [adaptabilityBoon],
-      };
-
-  const archetypes = [
-    {
-      name: 'Precision',
-      color: 'hsl(217, 91%, 60%)',
-      icon: '🎯',
-      description: 'Accuracy & Range',
-      boons: displayBoons.precision,
-    },
-    {
-      name: 'Efficiency',
-      color: 'hsl(142, 71%, 45%)',
-      icon: '⚡',
-      description: 'Resources & Time',
-      boons: displayBoons.efficiency,
-    },
-    {
-      name: 'Adaptability',
-      color: 'hsl(280, 65%, 60%)',
-      icon: '🛡️',
-      description: 'Survival & Control',
-      boons: displayBoons.adaptability,
-    },
-  ];
+  const offered: Record<BoonArchetype, Boon[]> = showAllBoons && unlockedBoons.length > 0
+    ? Object.fromEntries(ARCHETYPES.map(a => [a.id, unlockedBoons.filter(b => getBoonsByArchetype(a.id).some(x => x.id === b.id))])) as Record<BoonArchetype, Boon[]>
+    : { precision: [precisionBoon], efficiency: [efficiencyBoon], adaptability: [adaptabilityBoon] };
+  const chosenBoon = selected ? Object.values(offered).flat().find(b => b.id === selected) : undefined;
 
   return (
-    <div className="fixed inset-0 bg-background/95 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="frosted-modal max-w-6xl w-full max-h-[90vh] overflow-y-auto">
-        <div className="text-center mb-6">
-          <div className="flex items-center justify-center gap-2 mb-3">
-            <Sparkles className="w-6 h-6 text-primary" />
-            <h2 className="text-2xl font-display font-bold">
-              {context === 'mid-game-swap' ? 'Swap Your Boon' : 'Choose Your Boon'}
-            </h2>
-          </div>
-          <p className="text-muted-foreground">
-            {context === 'mid-game-swap' 
-              ? 'Select a new ability or close to keep your current setup'
-              : `Select one ability to aid you in ${chapterName}`
-            }
-          </p>
+    <ConsoleSheet open onOpenChange={() => {}} dismissable={false} title={swapping ? 'Swap your kit' : 'Choose your kit'} className="max-w-[1240px]">
+      <div className="sonar-console rounded-xl px-4 py-6 sm:px-10 sm:py-8 flex flex-col gap-6 sm:gap-7" style={{ boxShadow: '0 24px 50px rgba(0,0,0,0.85)' }}>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <BrassPlate className="text-base sm:text-2xl">SUPPLY OFFICE</BrassPlate>
+          <TapeLabel className="text-base sm:text-xl">{swapping ? 'SWAP KIT' : 'BEFORE'} · {chapterName.toUpperCase()}</TapeLabel>
         </div>
+        <p className="m-0 font-typewriter text-base sm:text-lg text-sonar-text">
+          {swapping ? 'Trade your current kit for another. It lasts until you surface.' : 'Pick one piece of kit for this mission. It lasts until you surface.'}
+        </p>
 
         {showAllBoons ? (
-          // TABBED INTERFACE FOR ALL BOONS
-          <Tabs defaultValue="precision" className="w-full mb-6">
-            <TabsList className="grid w-full grid-cols-3 mb-4">
-              {archetypes.map(archetype => (
-                <TabsTrigger key={archetype.name} value={archetype.name.toLowerCase()}>
-                  <span className="mr-2">{archetype.icon}</span>
-                  {archetype.name}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-            
-            {archetypes.map(archetype => (
-              <TabsContent key={archetype.name} value={archetype.name.toLowerCase()}>
-                <ScrollArea className="h-[400px] pr-4">
-                  <div className="space-y-3">
-                    {archetype.boons.map(boon => {
-                      const Icon = getBoonIcon(boon.icon);
-                      const isSelected = selectedBoon === boon.id;
-                      const isCurrentlyActive = currentActiveBoon === boon.id;
-
-                      return (
-                        <button
-                          key={boon.id}
-                          onClick={() => setSelectedBoon(boon.id)}
-                          className={cn(
-                            "relative w-full p-4 rounded-xl border-2 transition-all text-left",
-                            "flex items-start gap-3",
-                            isSelected
-                              ? "border-primary bg-primary/10 shadow-lg"
-                              : "border-border bg-card hover:border-primary/50 hover:bg-muted/50",
-                            isCurrentlyActive && "ring-2 ring-offset-2 ring-primary/50"
-                          )}
-                          style={
-                            isSelected
-                              ? {
-                                  borderColor: archetype.color,
-                                  backgroundColor: `${archetype.color}15`,
-                                }
-                              : undefined
-                          }
-                        >
-                          {/* Active Badge */}
-                          {isCurrentlyActive && (
-                            <div className="absolute top-2 left-2 px-2 py-0.5 bg-primary/20 rounded-full">
-                              <span className="text-[10px] font-semibold uppercase tracking-wide text-primary">
-                                Active
-                              </span>
-                            </div>
-                          )}
-                          
-                          {/* Selection Indicator */}
-                          {isSelected && (
-                            <div className="absolute top-2 right-2">
-                              <div className="w-5 h-5 rounded-full bg-primary flex items-center justify-center">
-                                <Sparkles className="w-3 h-3 text-primary-foreground" />
-                              </div>
-                            </div>
-                          )}
-                          
-                          {/* Icon */}
-                          <div
-                            className={cn(
-                              "w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0",
-                              isSelected ? "bg-primary/20" : "bg-muted"
-                            )}
-                            style={
-                              isSelected
-                                ? { backgroundColor: `${archetype.color}30` }
-                                : undefined
-                            }
-                          >
-                            <Icon
-                              className={cn(
-                                "w-6 h-6",
-                                isSelected ? "text-primary" : "text-muted-foreground"
-                              )}
-                              style={
-                                isSelected ? { color: archetype.color } : undefined
-                              }
-                            />
-                          </div>
-                          
-                          {/* Content */}
-                          <div className="flex-1 min-w-0 pt-1">
-                            <h3 className="font-semibold text-base mb-1">
-                              {boon.name}
-                            </h3>
-                            <p className="text-sm text-muted-foreground leading-relaxed">
-                              {boon.description}
-                            </p>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </ScrollArea>
-              </TabsContent>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {ARCHETYPES.map(a => (
+              <div key={a.id} className="flex flex-col gap-4">
+                <DymoLabel className="self-start">{a.label}</DymoLabel>
+                {offered[a.id].map((boon, i) => (
+                  <Slip key={boon.id} compact boon={boon} archetype={a.label} rotate={i % 2 ? 0.8 : -0.8} chosen={selected === boon.id} inUse={currentActiveBoon === boon.id} onPick={() => setSelected(boon.id)} />
+                ))}
+              </div>
             ))}
-          </Tabs>
+          </div>
         ) : (
-          // ORIGINAL 3-COLUMN GRID FOR NORMAL MODE
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-            {archetypes.map(archetype => {
-              const boon = archetype.boons[0];
-              const Icon = getBoonIcon(boon.icon);
-              const isSelected = selectedBoon === boon.id;
-
-              return (
-                <div key={archetype.name} className="space-y-2">
-                  {/* Archetype Header */}
-                  <div className="text-center p-3 rounded-lg bg-muted/30 border border-border">
-                    <div className="text-2xl mb-1">{archetype.icon}</div>
-                    <h3 className="font-semibold text-sm uppercase tracking-wide">
-                      {archetype.name}
-                    </h3>
-                    <p className="text-xs text-muted-foreground">{archetype.description}</p>
-                  </div>
-
-                  {/* Boon Card */}
-                  <button
-                    onClick={() => setSelectedBoon(boon.id)}
-                    className={cn(
-                      "relative w-full p-5 rounded-xl border-2 transition-all text-left",
-                      "min-h-[180px] flex flex-col",
-                      isSelected
-                        ? "border-primary bg-primary/10 shadow-lg scale-105"
-                        : "border-border bg-card hover:border-primary/50 hover:bg-muted/50"
-                    )}
-                    style={
-                      isSelected
-                        ? {
-                            borderColor: archetype.color,
-                            backgroundColor: `${archetype.color}15`,
-                          }
-                        : undefined
-                    }
-                  >
-                    {isSelected && (
-                      <div className="absolute top-3 right-3">
-                        <div className="w-6 h-6 rounded-full bg-primary flex items-center justify-center">
-                          <Sparkles className="w-4 h-4 text-primary-foreground" />
-                        </div>
-                      </div>
-                    )}
-                    
-                    <div className="flex items-start gap-3 mb-auto">
-                      <div
-                        className={cn(
-                          "w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0",
-                          isSelected ? "bg-primary/20" : "bg-muted"
-                        )}
-                        style={
-                          isSelected
-                            ? { backgroundColor: `${archetype.color}30` }
-                            : undefined
-                        }
-                      >
-                        <Icon
-                          className={cn(
-                            "w-6 h-6",
-                            isSelected ? "text-primary" : "text-muted-foreground"
-                          )}
-                          style={
-                            isSelected ? { color: archetype.color } : undefined
-                          }
-                        />
-                      </div>
-                      <div className="flex-1">
-                        <h3 className="font-semibold text-base mb-1">
-                          {boon.name}
-                        </h3>
-                        <p className="text-sm text-muted-foreground leading-relaxed">
-                          {boon.description}
-                        </p>
-                      </div>
-                    </div>
-                  </button>
-                </div>
-              );
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10 px-1 sm:px-6 pt-3">
+            {ARCHETYPES.map((a, i) => {
+              const boon = offered[a.id][0];
+              return boon ? (
+                <Slip key={boon.id} boon={boon} archetype={a.label} rotate={[-2, 1.2, -1][i]} chosen={selected === boon.id} inUse={currentActiveBoon === boon.id} onPick={() => setSelected(boon.id)} />
+              ) : null;
             })}
           </div>
         )}
 
-        <div className="flex gap-3">
-          <Button
-            variant="outline"
-            onClick={onSkip}
-            className="flex-1"
-          >
-            {context === 'mid-game-swap' 
-              ? 'Close (Keep Current)' 
-              : 'Skip (No Boon)'
-            }
-          </Button>
-          <Button
-            onClick={() => selectedBoon && onConfirm(selectedBoon)}
-            disabled={!selectedBoon}
-            className="flex-1"
-          >
-            Confirm Selection
-          </Button>
+        <div className="flex flex-wrap items-end justify-end gap-5 pt-2">
+          <RubberKey className="h-14 text-base" onClick={onSkip}>{swapping ? 'KEEP CURRENT' : 'NO KIT'}</RubberKey>
+          <LitButton color="green" width={260} height={70} className="text-2xl" disabled={!selected} onClick={() => selected && onConfirm(selected)}>
+            <span>REQUISITION</span>
+            <span className="text-[12px] tracking-[0.22em] mt-1">{chosenBoon ? chosenBoon.name.toUpperCase() : 'PICK A SLIP'}</span>
+          </LitButton>
         </div>
       </div>
-    </div>
+    </ConsoleSheet>
   );
 }

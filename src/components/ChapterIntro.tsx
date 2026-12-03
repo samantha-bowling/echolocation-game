@@ -1,25 +1,20 @@
-import { useState, useEffect } from 'react';
-import { X, Radio, Target, Crosshair, Info, Lightbulb } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { ChapterConfig } from '@/lib/game/chapters';
+import { ChapterConfig, getLevelConfig } from '@/lib/game/chapters';
 import { markChapterIntroSeen } from '@/lib/game/chapterStats';
+import { ConsoleSheet } from '@/components/sonar/ConsoleSheet';
+import { DymoLabel, LitButton, PaperSheet, Stamp } from '@/components/sonar/ConsoleParts';
 
 interface ChapterIntroProps {
   chapter: ChapterConfig;
   onClose: () => void;
 }
 
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** Patrol orders shown before a mission's first level: a briefing on a clipboard. */
 export function ChapterIntro({ chapter, onClose }: ChapterIntroProps) {
-  const [isVisible, setIsVisible] = useState(false);
-
-  useEffect(() => {
-    setIsVisible(true);
-  }, []);
-
   const handleClose = () => {
     markChapterIntroSeen(chapter.id);
-    setIsVisible(false);
-    setTimeout(onClose, 300);
+    onClose();
   };
 
   const getMechanicDetails = () => {
@@ -61,175 +56,63 @@ export function ChapterIntro({ chapter, onClose }: ChapterIntroProps) {
           title: 'Classic Mode',
           description: 'Learn the fundamentals of echolocation.',
           icon: '🔵',
-          gameplayImpact: null,
-          strategyTip: null,
+          gameplayImpact: 'Each level hides one contact. Every ping tells you which way it is and roughly how far, measured from where you clicked. Replays are unlimited in this mission: click a numbered blip to hear that echo again.',
+          strategyTip: 'Ping once from the middle, then from wherever you think it is. The closer you ping, the sharper the echo.',
         };
     }
   };
 
   const mechanic = getMechanicDetails();
+  const first = getLevelConfig(chapter.id, (chapter.id - 1) * 10 + 1);
+  const boss = getLevelConfig(chapter.id, chapter.id * 10);
+  const description = chapter.specialMechanic ? mechanic.description : 'Ping the dark, listen for the echo, and mark the contact.';
 
   return (
-    <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 transition-all duration-300 ${
-        isVisible ? 'opacity-100' : 'opacity-0'
-      }`}
-      style={{
-        background: `linear-gradient(135deg, ${chapter.theme.primary}20, ${chapter.theme.secondary}30)`,
-        backdropFilter: 'blur(10px)',
-      }}
-    >
-      <div
-        className={`relative max-w-2xl w-full bg-card/95 backdrop-blur-sm rounded-2xl border-2 p-8 shadow-2xl transition-all duration-300 ${
-          isVisible ? 'scale-100' : 'scale-95'
-        }`}
-        style={{
-          borderColor: chapter.theme.primary,
-        }}
-      >
-        {/* Close Button */}
-        <button
-          onClick={handleClose}
-          className="absolute top-4 right-4 p-2 hover:bg-secondary/50 rounded-full transition-colors"
-        >
-          <X className="w-5 h-5" />
-        </button>
+    <ConsoleSheet open onOpenChange={(o) => { if (!o) handleClose(); }} title={`Mission ${chapter.id}: ${chapter.name}`} className="max-w-[1180px]">
+      <div className="flex flex-col lg:flex-row gap-8 lg:gap-12 items-stretch lg:items-start">
+        <div className="sonar-clipboard relative rounded-[14px] px-3 pt-12 pb-3 sm:px-6 sm:pt-14 sm:pb-6 lg:w-[640px] flex-none">
+          <span aria-hidden="true" className="sonar-clip absolute left-1/2 -top-3 w-44 h-14 -ml-22 rounded-[10px_10px_20px_20px]" style={{ marginLeft: -88 }} />
+          <PaperSheet className="px-6 py-8 sm:px-9 sm:py-9 text-[16px] leading-[26px]" aria-label="Patrol orders">
+            <Stamp className="absolute right-5 top-6 sm:right-8 sm:top-8 text-base sm:text-lg" rotate={9}>EYES ONLY</Stamp>
+            <div style={{ filter: 'url(#sonar-ink)' }}>
+              <div className="text-[13px] tracking-[0.2em] pr-28">PATROL ORDERS · MSN {pad2(chapter.id)}</div>
+              <h2 className="mt-2 mb-0 font-stencil font-bold text-[32px] sm:text-[42px] leading-[1.05] tracking-[0.03em]">{chapter.name.toUpperCase()}</h2>
+              <p className="mt-5 mb-0">{description}</p>
+              {mechanic.gameplayImpact && <p className="mt-4 mb-0">{mechanic.gameplayImpact}</p>}
+            </div>
+            {mechanic.strategyTip && (
+              <p className="mt-5 mb-0 font-marker text-lg leading-7 text-[#2C3D8A]/90 -rotate-1">{mechanic.strategyTip}</p>
+            )}
+          </PaperSheet>
+        </div>
 
-        {/* Content */}
-        <div className="space-y-6 text-center">
-          {/* Chapter Badge */}
-          <div
-            className="inline-block px-4 py-1 rounded-full text-sm font-semibold"
-            style={{
-              background: `${chapter.theme.primary}30`,
-              color: chapter.theme.primary,
-            }}
-          >
-            Chapter {chapter.id}
+        <div className="flex-1 flex flex-col gap-7 lg:pt-6">
+          <PaperSheet rotate={1.4} className="px-6 py-7 sm:px-8 text-[16px] leading-8" aria-label="Mission numbers">
+            <span aria-hidden="true" className="sonar-tape absolute left-1/2 -top-4 w-32 h-8 -ml-16 -rotate-3" />
+            <div style={{ filter: 'url(#sonar-ink)' }}>
+              <div className="text-[13px] tracking-[0.2em]">BY THE NUMBERS</div>
+              <dl className="mt-3 mb-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-6">
+                <dt>LEVELS</dt><dd className="m-0 text-right">10, then a boss</dd>
+                <dt>PINGS</dt><dd className="m-0 text-right">{first.pings} at first · {boss.pings} on the boss</dd>
+                <dt>CONTACT</dt><dd className="m-0 text-right">{first.targetSize}px → {boss.targetSize}px</dd>
+                <dt>REPLAYS</dt><dd className="m-0 text-right">{chapter.replaysAvailable === -1 ? 'unlimited' : 'none'}</dd>
+                <dt>TO CLEAR</dt><dd className="m-0 text-right">B · boss needs a hit</dd>
+              </dl>
+            </div>
+            <div className="mt-5 flex items-center gap-5">
+              <span aria-hidden="true" className="rounded-full border-2 border-dashed border-sonar-ink/60 flex-none" style={{ width: first.targetSize * 0.6, height: first.targetSize * 0.6 }} />
+              <span className="font-typewriter text-sm">first contact, to scale (60%)</span>
+            </div>
+          </PaperSheet>
+          <div className="sonar-console rounded-xl p-4 lg:p-0 lg:bg-none lg:bg-transparent flex flex-wrap items-center gap-5">
+            <LitButton color="green" width={300} height={84} className="text-[28px]" onClick={handleClose} autoFocus>
+              <span>BEGIN</span>
+              <span className="text-[13px] tracking-[0.22em] mt-1">MSN {pad2(chapter.id)} · LVL 01</span>
+            </LitButton>
+            <DymoLabel>HEADPHONES ON</DymoLabel>
           </div>
-
-          {/* Chapter Title */}
-          <h2
-            className="text-5xl font-display font-bold tracking-tight"
-            style={{ color: chapter.theme.primary }}
-          >
-            {chapter.name}
-          </h2>
-
-          {/* Description */}
-          <p className="text-xl text-muted-foreground">{chapter.description}</p>
-
-          {/* Mechanic Preview */}
-          {chapter.specialMechanic && (
-            <div
-              className="relative p-6 rounded-xl border-2 space-y-4 animate-pulse"
-              style={{
-                borderColor: `${chapter.theme.secondary}50`,
-                background: `${chapter.theme.primary}10`,
-              }}
-            >
-              <div className="text-6xl">{mechanic.icon}</div>
-              <h3 className="text-2xl font-display font-bold text-foreground">
-                {mechanic.title}
-              </h3>
-              <p className="text-muted-foreground">{mechanic.description}</p>
-            </div>
-          )}
-
-          {/* Gameplay Impact */}
-          {mechanic.gameplayImpact && (
-            <div
-              className="p-5 rounded-xl border-2 space-y-3 text-left"
-              style={{
-                borderColor: chapter.theme.primary,
-                background: `${chapter.theme.primary}08`,
-              }}
-            >
-              <div className="flex items-center gap-2">
-                <Info className="w-5 h-5" style={{ color: chapter.theme.primary }} />
-                <h4 className="font-semibold text-foreground">How It Works</h4>
-              </div>
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                {mechanic.gameplayImpact}
-              </p>
-            </div>
-          )}
-
-          {/* Strategy Tip */}
-          {mechanic.strategyTip && (
-            <div
-              className="p-5 rounded-xl border space-y-3 text-left"
-              style={{
-                borderColor: `${chapter.theme.secondary}40`,
-                background: `${chapter.theme.secondary}12`,
-              }}
-            >
-              <div className="flex items-center gap-2">
-                <Lightbulb className="w-5 h-5" style={{ color: chapter.theme.secondary }} />
-                <h4 className="font-semibold text-foreground">Strategy Tip</h4>
-              </div>
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                {mechanic.strategyTip}
-              </p>
-            </div>
-          )}
-
-          {/* Stats Preview */}
-          <div className="grid grid-cols-3 gap-4 pt-4">
-            <div
-              className="p-4 rounded-lg space-y-2"
-              style={{ background: `${chapter.theme.primary}15` }}
-            >
-              <Radio className="w-6 h-6 mx-auto" style={{ color: chapter.theme.primary }} />
-              <div className="text-2xl font-bold text-foreground">{chapter.basePings}</div>
-              <div className="text-xs text-muted-foreground">Starting Pings</div>
-            </div>
-            <div
-              className="p-4 rounded-lg space-y-2"
-              style={{ background: `${chapter.theme.primary}15` }}
-            >
-              <Target className="w-6 h-6 mx-auto" style={{ color: chapter.theme.primary }} />
-              <div className="text-2xl font-bold text-foreground">10</div>
-              <div className="text-xs text-muted-foreground">Levels</div>
-            </div>
-            <div
-              className="p-4 rounded-lg space-y-2"
-              style={{ background: `${chapter.theme.primary}15` }}
-            >
-              <Crosshair className="w-6 h-6 mx-auto" style={{ color: chapter.theme.primary }} />
-              <div className="text-2xl font-bold text-foreground">
-                {chapter.targetSize}px
-              </div>
-              {/* Visual preview circle */}
-              <div className="flex items-center justify-center py-2">
-                <div
-                  className="rounded-full border-2"
-                  style={{
-                    width: `${chapter.targetSize}px`,
-                    height: `${chapter.targetSize}px`,
-                    borderColor: chapter.theme.primary,
-                    background: `${chapter.theme.primary}20`,
-                  }}
-                />
-              </div>
-              <div className="text-xs text-muted-foreground">Target Size</div>
-            </div>
-          </div>
-
-          {/* CTA */}
-          <Button
-            size="lg"
-            className="w-full h-14 text-lg font-semibold"
-            style={{
-              background: chapter.theme.primary,
-              color: 'white',
-            }}
-            onClick={handleClose}
-          >
-            Begin Chapter {chapter.id}
-          </Button>
         </div>
       </div>
-    </div>
+    </ConsoleSheet>
   );
 }

@@ -1,6 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Play, Save, Trash2, Lightbulb, Download, Upload, Share2, BarChart3, Target, Zap, Infinity as InfinityIcon, Gamepad2, MapPin, Volume2, Settings, PlayCircle, RotateCcw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
@@ -11,13 +10,13 @@ import { AUDIO_THEMES } from '@/lib/audio/engine';
 import { CustomGameConfig, validateCustomConfig, ARENA_PRESETS, loadCustomPresets, saveCustomPreset, deleteCustomPreset, CustomPreset, decodeShareCodeToConfig, DEFAULT_CUSTOM_CONFIG } from '@/lib/game/customConfig';
 import { createSaveSlot } from '@/lib/game/saveSlotManager';
 import { toast } from '@/hooks/use-toast';
-import { InfoTooltip } from '@/components/InfoTooltip';
 import { loadLastConfigDB, saveLastConfigDB, clearLastConfigDB } from '@/lib/game/customSessionDB';
-import { getAllSaveSlots, getSaveSlot, deleteSaveSlot, autoGenerateSlotName, renameSaveSlot, duplicateSaveSlot } from '@/lib/game/saveSlotManager';
+import { autoGenerateSlotName, renameSaveSlot, duplicateSaveSlot } from '@/lib/game/saveSlotManager';
 import { exportSessionAsFile, importSessionFromFile, generateShareURL } from '@/lib/game/exportImport';
-import { CustomGameSession } from '@/lib/game/customSession';
 import { SaveSlot } from '@/lib/game/customSessionDB';
 import { SaveSlotPicker } from '@/components/SaveSlotPicker';
+import { ConsoleModule, ConsolePage, LitButton, RubberKey, StatusLamp, TapeLabel } from '@/components/sonar/ConsoleParts';
+import { cn } from '@/lib/utils';
 
 export function CustomMode() {
   const navigate = useNavigate();
@@ -391,693 +390,148 @@ export function CustomMode() {
     }
   };
 
+  const ROUND_OPTIONS = [1, 3, 5, 10, 25, -1];
+  const QUICK = [
+    { id: 'easy' as const, label: 'EASY', note: 'unlimited pings · big contact · hints · no clock' },
+    { id: 'normal' as const, label: 'NORMAL', note: '5 pings · 100px · clock on · basic hints' },
+    { id: 'hard' as const, label: 'HARD', note: '3 pings · 60px · large arena · no hints' },
+  ];
+
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="border-b border-border p-4">
-        <div className="max-w-4xl mx-auto flex items-center justify-between">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => navigate('/')}
-            className="hover-lift"
-          >
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Menu
-          </Button>
-          <h1 className="text-heading-2">Custom Mode</h1>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => navigate('/logbook?tab=custom')}
-            className="hover-lift"
-          >
-            <BarChart3 className="w-4 h-4 mr-2" />
-            Stats
-          </Button>
-        </div>
-      </header>
+    <ConsolePage
+      title="DIVE PLANNER"
+      onBack={() => navigate('/')}
+      right={<RubberKey className="h-12 text-base" onClick={() => navigate('/logbook?tab=custom')}>LOGBOOK</RubberKey>}
+    >
+      <input ref={fileInputRef} type="file" accept=".json" className="hidden" onChange={handleImportSession} />
 
-      {/* Config */}
-      <div className="max-w-2xl mx-auto p-6 space-y-8 py-12">
-        {/* Save Slot Picker */}
-        {!sessionLoading && (
-          <SaveSlotPicker
-            onSelectSlot={handleSelectSlot}
-            onNewGame={handleNewGame}
-            onExportSlot={handleExportSlot}
-            onShareSlot={handleShareSlot}
-            onRenameSlot={handleRenameSlot}
-            onDuplicateSlot={handleDuplicateSlot}
-          />
-        )}
-
-        {/* Hidden file input for import */}
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".json"
-          className="hidden"
-          onChange={handleImportSession}
-        />
-        {/* Quick Presets Section */}
-        <section className="flat-card space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-heading-3">Quick Presets</h3>
-            <InfoTooltip content="Choose a preset difficulty or customize your own settings below" />
-          </div>
-          
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {/* Easy Mode */}
-            <button
-              onClick={() => loadPresetConfig('easy')}
-              className="p-4 rounded-xl border-2 border-border hover:border-green-500/50 hover:bg-green-500/5 transition-all text-left space-y-2 group"
-            >
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-green-500/20 text-green-400 flex items-center justify-center text-lg">
-                  😊
-                </div>
-                <h4 className="text-base font-semibold group-hover:text-green-400 transition-colors">Easy Mode</h4>
-              </div>
-              <ul className="text-tiny text-muted-foreground space-y-1">
-                <li>• Unlimited pings</li>
-                <li>• Large target (120px)</li>
-                <li>• No timer pressure</li>
-                <li>• Hints enabled</li>
-                <li>• Medium arena</li>
-              </ul>
-              <p className="text-tiny text-muted-foreground italic">Perfect for learning the game</p>
-            </button>
-
-            {/* Normal Mode */}
-            <button
-              onClick={() => loadPresetConfig('normal')}
-              className="p-4 rounded-xl border-2 border-primary bg-primary/5 hover:bg-primary/10 transition-all text-left space-y-2 group"
-            >
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center">
-                  <Target className="w-5 h-5" />
-                </div>
-                <h4 className="text-base font-semibold group-hover:text-primary transition-colors">Normal Mode</h4>
-              </div>
-              <ul className="text-tiny text-muted-foreground space-y-1">
-                <li>• 5 pings available</li>
-                <li>• Medium target (100px)</li>
-                <li>• Timer enabled</li>
-                <li>• Basic hints</li>
-                <li>• Medium arena</li>
-              </ul>
-              <p className="text-tiny text-muted-foreground italic">Balanced challenge</p>
-            </button>
-
-            {/* Hard Mode */}
-            <button
-              onClick={() => loadPresetConfig('hard')}
-              className="p-4 rounded-xl border-2 border-border hover:border-red-500/50 hover:bg-red-500/5 transition-all text-left space-y-2 group"
-            >
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-red-500/20 text-red-400 flex items-center justify-center">
-                  <Zap className="w-5 h-5" />
-                </div>
-                <h4 className="text-base font-semibold group-hover:text-red-400 transition-colors">Hard Mode</h4>
-              </div>
-              <ul className="text-tiny text-muted-foreground space-y-1">
-                <li>• Only 3 pings</li>
-                <li>• Small target (60px)</li>
-                <li>• Timer enabled</li>
-                <li>• No hints</li>
-                <li>• Large arena</li>
-              </ul>
-              <p className="text-tiny text-muted-foreground italic">For experienced players</p>
-            </button>
-          </div>
-          
-          <div className="flex items-center gap-2 text-tiny text-muted-foreground">
-            <Lightbulb className="w-4 h-4" />
-            <span>Presets load instantly. Adjust any setting below to customize further.</span>
-          </div>
-        </section>
-
-        {/* Divider */}
-        <div className="relative">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-border"></div>
-          </div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-background px-2 text-muted-foreground">Or Customize</span>
-          </div>
-        </div>
-
-        {/* Presets Section */}
-        <div className="flat-card space-y-4">
-          <div className="flex items-center justify-between">
-            <Label className="text-base">Saved Presets</Label>
-            <Button variant="outline" size="sm" onClick={() => setShowSaveDialog(true)}>
-              <Save className="w-4 h-4 mr-2" />
-              Save Current
-            </Button>
-          </div>
-          {Object.keys(presets).length === 0 ? (
-            <p className="text-small text-muted-foreground text-center py-4">
-              No saved presets yet
-            </p>
-          ) : (
-            <div className="grid grid-cols-2 gap-3">
-              {Object.entries(presets).map(([name, preset]) => (
-                <div
-                  key={name}
-                  className="group relative flat-card bg-card/50 hover:bg-card transition-colors cursor-pointer p-3"
-                  onClick={() => loadPreset(preset)}
-                >
-                  <p className="text-small font-medium mb-1">{name}</p>
-                  <p className="text-tiny text-muted-foreground">
-                    {preset.config.pingsMode === 'unlimited' ? '∞' : preset.config.pingsCount} pings • 
-                    {preset.config.targetSize}px target
-                  </p>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity w-7 h-7 p-0"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeletePreset(name);
-                    }}
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </Button>
-                </div>
-              ))}
-            </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6 items-start">
+        {/* Column 1: saved dives and presets */}
+        <div className="flex flex-col gap-6">
+          {!sessionLoading && (
+            <ConsoleModule label="SAVED DIVES" className="px-5 py-5">
+              <SaveSlotPicker
+                onSelectSlot={handleSelectSlot}
+                onNewGame={handleNewGame}
+                onExportSlot={handleExportSlot}
+                onShareSlot={handleShareSlot}
+                onRenameSlot={handleRenameSlot}
+                onDuplicateSlot={handleDuplicateSlot}
+              />
+            </ConsoleModule>
           )}
-        </div>
-
-        <div className="space-y-6">
-          {/* Game Rules Section */}
-          <div className="space-y-2 mb-4 pt-8">
-            <div className="flex items-center gap-2">
-              <Gamepad2 className="w-5 h-5 text-primary" />
-              <h3 className="text-heading-3">Game Rules</h3>
-            </div>
-            <p className="text-small text-muted-foreground">Configure core gameplay settings</p>
-          </div>
-
-          {/* Rounds Selector */}
-          <div className="flat-card space-y-4">
-            <div className="space-y-1">
-              <Label className="text-base">Rounds</Label>
-              <p className="text-small text-muted-foreground">
-                {numberOfRounds === -1 
-                  ? 'Cozy Mode - Play unlimited rounds'
-                  : numberOfRounds === 1
-                    ? 'Single round mode'
-                    : `Play ${numberOfRounds} rounds with cumulative scoring`
-                }
-              </p>
-            </div>
-            
-            <div className="space-y-3">
-              <div className="grid grid-cols-4 gap-2">
-                <Button
-                  variant={numberOfRounds === 1 ? 'default' : 'outline'}
-                  onClick={() => setNumberOfRounds(1)}
-                  size="sm"
-                >
-                  1
-                </Button>
-                <Button
-                  variant={numberOfRounds === 3 ? 'default' : 'outline'}
-                  onClick={() => setNumberOfRounds(3)}
-                  size="sm"
-                >
-                  3
-                </Button>
-                <Button
-                  variant={numberOfRounds === 5 ? 'default' : 'outline'}
-                  onClick={() => setNumberOfRounds(5)}
-                  size="sm"
-                >
-                  5
-                </Button>
-                <Button
-                  variant={numberOfRounds === 10 ? 'default' : 'outline'}
-                  onClick={() => setNumberOfRounds(10)}
-                  size="sm"
-                >
-                  10
-                </Button>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <Button
-                  variant={numberOfRounds === 25 ? 'default' : 'outline'}
-                  onClick={() => setNumberOfRounds(25)}
-                  size="sm"
-                >
-                  25
-                </Button>
-                <Button
-                  variant={numberOfRounds === 50 ? 'default' : 'outline'}
-                  onClick={() => setNumberOfRounds(50)}
-                  size="sm"
-                >
-                  50
-                </Button>
-                <Button
-                  variant={numberOfRounds === -1 ? 'default' : 'outline'}
-                  onClick={() => setNumberOfRounds(-1)}
-                  size="sm"
-                  className="col-span-1"
-                >
-                  <InfinityIcon className="w-4 h-4 mr-1" />
-                  Cozy
-                </Button>
-              </div>
-            </div>
-          </div>
-
-          {/* Win Conditions */}
-          <div className="flat-card space-y-4">
-            <div className="space-y-1">
-              <Label className="text-base">Win Condition</Label>
-              <p className="text-small text-muted-foreground">
-                {winConditionType === 'none' 
-                  ? 'No requirements - play for score only'
-                  : `Must be within ${proximityThreshold}% to complete the round`
-                }
-              </p>
-            </div>
-            
-            <div className="grid grid-cols-1 gap-2">
-              <button
-                onClick={() => setWinConditionType('none')}
-                className={`p-3 rounded-xl border-2 transition-all text-left ${
-                  winConditionType === 'none'
-                    ? 'border-primary bg-primary/10'
-                    : 'border-border hover:border-foreground/20'
-                }`}
-              >
-                <p className="text-small font-semibold">No Requirement</p>
-                <p className="text-tiny text-muted-foreground">
-                  Just play for the highest score possible
-                </p>
+          <ConsoleModule label="QUICK SETUPS" className="px-5 py-5 gap-4">
+            {QUICK.map((q, i) => (
+              <button key={q.id} type="button" onClick={() => loadPresetConfig(q.id)} className="bg-transparent border-0 p-0 text-left cursor-pointer flex flex-col gap-1 group">
+                <TapeLabel className="self-start text-lg group-hover:brightness-110" rotate={[-1.5, 1, -0.8][i]}>{q.label}</TapeLabel>
+                <span className="font-typewriter text-sm text-sonar-dim pl-2">{q.note}</span>
               </button>
-              
-              <button
-                onClick={() => setWinConditionType('proximity')}
-                className={`p-3 rounded-xl border-2 transition-all text-left ${
-                  winConditionType === 'proximity'
-                    ? 'border-primary bg-primary/10'
-                    : 'border-border hover:border-foreground/20'
-                }`}
-              >
-                <p className="text-small font-semibold">Accuracy Requirement</p>
-                <p className="text-tiny text-muted-foreground">
-                  Must get close enough to the target to proceed
-                </p>
-              </button>
-            </div>
-            
-            {winConditionType === 'proximity' && (
-              <div className="pt-2 space-y-4 border-t border-border">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-small">Required Accuracy</Label>
-                    <span className="text-base font-mono">{proximityThreshold}%</span>
-                  </div>
-                  <Slider
-                    value={[proximityThreshold]}
-                    onValueChange={(v) => setProximityThreshold(v[0])}
-                    min={50}
-                    max={95}
-                    step={5}
-                    className="w-full"
-                  />
-                  <p className="text-tiny text-muted-foreground">
-                    Higher = must be closer to target
-                  </p>
-                </div>
-                
-                <div className="flex items-center justify-between pt-2 border-t border-border">
-                  <div className="space-y-1">
-                    <Label className="text-small">Enforce to Advance</Label>
-                    <p className="text-tiny text-muted-foreground">
-                      {enforceWinCondition 
-                        ? 'Must meet condition to proceed to next round'
-                        : 'Can proceed even if condition not met'
-                      }
-                    </p>
-                  </div>
-                  <Switch checked={enforceWinCondition} onCheckedChange={setEnforceWinCondition} />
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Timer */}
-          <div className="flat-card flex items-center justify-between">
-            <div className="space-y-1">
-              <Label className="text-base">Timer</Label>
-              <p className="text-small text-muted-foreground">
-                {timerEnabled ? 'Time tracking enabled' : 'Relaxed mode - no timer'}
-              </p>
-            </div>
-            <Switch checked={timerEnabled} onCheckedChange={setTimerEnabled} />
-          </div>
-
-          {/* Ping Configuration Section */}
-          <div className="space-y-2 mb-4 pt-8">
-            <div className="flex items-center gap-2">
-              <MapPin className="w-5 h-5 text-primary" />
-              <h3 className="text-heading-3">Ping Configuration</h3>
-            </div>
-            <p className="text-small text-muted-foreground">Control how you locate the target</p>
-          </div>
-
-          {/* Consolidated Ping Settings */}
-          <div className="flat-card space-y-4">
-            {/* Ping Mode */}
-            <div className="flex items-center justify-between">
-              <div className="space-y-1">
-                <Label className="text-base">Ping Mode</Label>
-                <p className="text-small text-muted-foreground">
-                  {pingsMode === 'limited' ? `${pingsCount} pings available` : 'Unlimited pings'}
-                </p>
-              </div>
-              <Switch checked={pingsMode === 'unlimited'} onCheckedChange={(v) => setPingsMode(v ? 'unlimited' : 'limited')} />
-            </div>
-            
-            {/* Ping Count (only if limited) */}
-            {pingsMode === 'limited' && (
-              <div className="space-y-3 pt-4 border-t border-border">
-                <div className="flex items-center justify-between">
-                  <Label className="text-base">Number of Pings</Label>
-                  <span className="text-heading-3 font-mono">{pingsCount}</span>
-                </div>
-                <Slider
-                  value={[pingsCount]}
-                  onValueChange={(v) => setPingsCount(v[0])}
-                  min={1}
-                  max={20}
-                  step={1}
-                  className="w-full"
-                />
-              </div>
-            )}
-
-            {/* Show Ping Locations */}
-            <div className="flex items-center justify-between pt-4 border-t border-border">
-              <div className="space-y-1">
-                <Label className="text-base">Show Ping Locations</Label>
-                <p className="text-small text-muted-foreground">
-                  {showPingLocations 
-                    ? 'Visual markers show where you pinged'
-                    : '🔥 Hardcore: Audio only, no visual markers!'
-                  }
-                </p>
-              </div>
-              <Switch checked={showPingLocations} onCheckedChange={setShowPingLocations} />
-            </div>
-
-            {/* Ping Replays */}
-            <div className="space-y-3 pt-4 border-t border-border">
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <Label className="text-base">Ping Replays</Label>
-                  <p className="text-small text-muted-foreground">
-                    {pingReplaysEnabled 
-                      ? `Replay previous pings (${replaysCount === 0 ? 'Unlimited' : replaysCount})`
-                      : 'No replays - remember your pings!'
-                    }
-                  </p>
-                </div>
-                <Switch checked={pingReplaysEnabled} onCheckedChange={setPingReplaysEnabled} />
-              </div>
-              
-              {pingReplaysEnabled && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-small">Replay Count</Label>
-                    <span className="text-base font-mono">{replaysCount === 0 ? '∞' : replaysCount}</span>
-                  </div>
-                  <Slider
-                    value={[replaysCount]}
-                    onValueChange={(v) => setReplaysCount(v[0])}
-                    min={0}
-                    max={10}
-                    step={1}
-                    className="w-full"
-                  />
-                  <p className="text-tiny text-muted-foreground text-center">
-                    {replaysCount === 0 && '♾️ Unlimited replays'}
-                    {replaysCount === 1 && '1 replay available'}
-                    {replaysCount > 1 && `${replaysCount} replays available`}
-                  </p>
+            ))}
+          </ConsoleModule>
+          <ConsoleModule label="MY PRESETS" className="px-5 py-5 gap-4">
+            {Object.keys(presets).length === 0
+              ? <span className="font-typewriter text-sm text-sonar-dim">None saved yet.</span>
+              : (
+                <div className="flex flex-wrap gap-3">
+                  {Object.entries(presets).map(([name, preset]) => (
+                    <span key={name} className="inline-flex items-center gap-1">
+                      <button type="button" onClick={() => loadPreset(preset)} className="sonar-dymo !rotate-0 border-0 cursor-pointer">{name.toUpperCase()}</button>
+                      <button type="button" onClick={() => handleDeletePreset(name)} aria-label={`Delete preset ${name}`} className="bg-transparent border-0 text-sonar-dim hover:text-sonar-text cursor-pointer px-1">✕</button>
+                    </span>
+                  ))}
                 </div>
               )}
-            </div>
-          </div>
-
-          {/* Target Settings Section */}
-          <div className="space-y-2 mb-4 pt-8">
-            <div className="flex items-center gap-2">
-              <Target className="w-5 h-5 text-primary" />
-              <h3 className="text-heading-3">Target Settings</h3>
-            </div>
-            <p className="text-small text-muted-foreground">Configure target size and behavior</p>
-          </div>
-
-          {/* Target Size */}
-          <div className="flat-card space-y-4">
-            <div className="flex items-center justify-between">
-              <Label className="text-base">Target Size</Label>
-              <span className="text-heading-3 font-mono">{targetSize[0]}px</span>
-            </div>
-            <Slider
-              value={targetSize}
-              onValueChange={setTargetSize}
-              min={40}
-              max={150}
-              step={10}
-              className="w-full"
-            />
-            
-            {/* Visual Preview */}
-            <div className="flex items-center justify-center p-6 bg-muted/20 rounded-lg border border-border/40">
-              <div 
-                className="rounded-full bg-primary/20 border-2 border-primary flex items-center justify-center transition-all"
-                style={{ 
-                  width: `${targetSize[0]}px`, 
-                  height: `${targetSize[0]}px` 
-                }}
-              >
-                <span className="text-xs text-primary font-medium">{targetSize[0]}px</span>
-              </div>
-            </div>
-            
-            <p className="text-tiny text-muted-foreground">
-              Larger targets are easier to locate
-            </p>
-          </div>
-
-          {/* Target Movement */}
-          <div className="flat-card space-y-4">
-            <Label className="text-base">Target Movement</Label>
-            
-            <div className="grid grid-cols-1 gap-2">
-              <button
-                onClick={() => setMovementMode('static')}
-                className={`p-3 rounded-xl border-2 transition-all text-left ${
-                  movementMode === 'static'
-                    ? 'border-primary bg-primary/10'
-                    : 'border-border hover:border-foreground/20'
-                }`}
-              >
-                <p className="text-small font-semibold">Static Target</p>
-                <p className="text-tiny text-muted-foreground">Target stays in one place</p>
-              </button>
-              
-              <button
-                onClick={() => setMovementMode('after-pings')}
-                className={`p-3 rounded-xl border-2 transition-all text-left ${
-                  movementMode === 'after-pings'
-                    ? 'border-primary bg-primary/10'
-                    : 'border-border hover:border-foreground/20'
-                }`}
-              >
-                <p className="text-small font-semibold">Move After Pings</p>
-                <p className="text-tiny text-muted-foreground">
-                  Target relocates after you've used {movementTrigger} pings
-                </p>
-              </button>
-            </div>
-            
-            {movementMode === 'after-pings' && (
-              <div className="pt-2 space-y-2 border-t border-border">
-                <div className="flex items-center justify-between">
-                  <Label className="text-small">Move after</Label>
-                  <span className="text-small font-mono">{movementTrigger} pings</span>
-                </div>
-                <Slider
-                  value={[movementTrigger]}
-                  onValueChange={(v) => setMovementTrigger(v[0])}
-                  min={2}
-                  max={pingsMode === 'unlimited' ? 10 : Math.max(2, pingsCount - 1)}
-                  step={1}
-                  className="w-full"
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Audio Settings Section */}
-          <div className="space-y-2 mb-4 pt-8">
-            <div className="flex items-center gap-2">
-              <Volume2 className="w-5 h-5 text-primary" />
-              <h3 className="text-heading-3">Audio Settings</h3>
-            </div>
-            <p className="text-small text-muted-foreground">Customize sound feedback and difficulty</p>
-          </div>
-
-          {/* Sound Theme */}
-          <div className="flat-card space-y-4">
-            <Label className="text-base">Sound Theme</Label>
-            <div className="grid grid-cols-2 gap-2">
-              {AUDIO_THEMES.map(t => (
-                <button
-                  key={t.id}
-                  onClick={() => setTheme(t.id)}
-                  className={`p-3 rounded-xl border-2 transition-all text-left ${
-                    theme === t.id
-                      ? 'border-primary bg-primary/10'
-                      : 'border-border hover:border-foreground/20'
-                  }`}
-                >
-                  <p className="text-small font-semibold">{t.name}</p>
-                  <p className="text-tiny text-muted-foreground">{t.description}</p>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Noise Level */}
-          <div className="flat-card space-y-4">
-            <div className="flex items-center justify-between">
-              <Label className="text-base">Noise Level</Label>
-              <span className="text-heading-3 font-mono">{noiseLevel[0]}%</span>
-            </div>
-            <Slider
-              value={noiseLevel}
-              onValueChange={setNoiseLevel}
-              min={0}
-              max={50}
-              step={5}
-              className="w-full"
-            />
-            <p className="text-tiny text-muted-foreground">
-              Random interference in audio feedback
-            </p>
-          </div>
-
-          {/* Decoy Sounds */}
-          <div className="flat-card flex items-center justify-between">
-            <div className="space-y-1">
-              <Label className="text-base">Decoy Sounds</Label>
-              <p className="text-small text-muted-foreground">
-                False echoes to mislead you
-              </p>
-            </div>
-            <Switch checked={decoys} onCheckedChange={setDecoys} />
-          </div>
-
-          {/* Advanced Settings Section */}
-          <div className="space-y-2 mb-4 pt-8">
-            <div className="flex items-center gap-2">
-              <Settings className="w-5 h-5 text-primary" />
-              <h3 className="text-heading-3">Advanced Settings</h3>
-            </div>
-            <p className="text-small text-muted-foreground">Fine-tune your experience</p>
-          </div>
-
-          {/* Arena Size */}
-          <div className="flat-card space-y-4">
-            <Label className="text-base">Arena Size</Label>
-            <div className="grid grid-cols-3 gap-2">
-              {(Object.entries(ARENA_PRESETS) as [keyof typeof ARENA_PRESETS, typeof ARENA_PRESETS[keyof typeof ARENA_PRESETS]][]).map(([size, preset]) => (
-                <button
-                  key={size}
-                  onClick={() => setArenaSize(size)}
-                  className={`p-3 rounded-xl border-2 transition-all text-center ${
-                    arenaSize === size
-                      ? 'border-primary bg-primary/10'
-                      : 'border-border hover:border-foreground/20'
-                  }`}
-                >
-                  <p className="text-small font-semibold capitalize">{size}</p>
-                  <p className="text-tiny text-muted-foreground">{preset.label}</p>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Hints */}
-          <div className="flat-card space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="space-y-1">
-                <Label className="text-base">Hints</Label>
-                <p className="text-small text-muted-foreground">
-                  {hintsEnabled 
-                    ? hintLevel === 'detailed' 
-                      ? 'Detailed guidance'
-                      : 'Basic help' 
-                    : 'No hints - pure skill mode'
-                  }
-                </p>
-              </div>
-              <Switch checked={hintsEnabled} onCheckedChange={setHintsEnabled} />
-            </div>
-            
-            {hintsEnabled && (
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  variant={hintLevel === 'basic' ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setHintLevel('basic')}
-                  className="w-full"
-                >
-                  Basic
-                </Button>
-                <Button
-                  variant={hintLevel === 'detailed' ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setHintLevel('detailed')}
-                  className="w-full"
-                >
-                  Detailed
-                </Button>
-              </div>
-            )}
-          </div>
+            <RubberKey className="self-start h-11 text-sm" onClick={() => setShowSaveDialog(true)}>SAVE CURRENT</RubberKey>
+          </ConsoleModule>
         </div>
 
-        {/* Action Buttons */}
-        <div className="space-y-3">
-          <Button
-            onClick={handleBegin}
-            size="lg"
-            className="w-full h-14 text-base hover-lift"
-          >
-            <Play className="w-5 h-5 mr-2" />
-            Begin Custom Round
-          </Button>
-          
-          <Button
-            onClick={handleResetToDefaults}
-            variant="outline"
-            size="sm"
-            className="w-full"
-          >
-            <RotateCcw className="w-4 h-4 mr-2" />
-            Reset to Defaults
-          </Button>
+        {/* Column 2: rules and pings */}
+        <div className="flex flex-col gap-6">
+          <ConsoleModule label="RULES" className="px-5 py-5 gap-5">
+            <PlannerRow label="ROUNDS" note={numberOfRounds === -1 ? 'Cozy: rounds until you stop' : numberOfRounds === 1 ? 'One round' : `${numberOfRounds} rounds, scores add up`}>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Rounds">
+                {ROUND_OPTIONS.map(n => (
+                  <SegmentKey key={n} active={numberOfRounds === n} onClick={() => setNumberOfRounds(n)}>{n === -1 ? 'COZY' : n}</SegmentKey>
+                ))}
+              </div>
+            </PlannerRow>
+            <PlannerRow label="CHALLENGE" note={winConditionType === 'none' ? 'Play for score' : `Land at ${proximityThreshold}% accuracy or better (100% is on the contact)`}>
+              <div className="flex gap-2" role="radiogroup" aria-label="Challenge">
+                <SegmentKey active={winConditionType === 'none'} onClick={() => setWinConditionType('none')}>NONE</SegmentKey>
+                <SegmentKey active={winConditionType === 'proximity'} onClick={() => setWinConditionType('proximity')}>ACCURACY</SegmentKey>
+              </div>
+            </PlannerRow>
+            {winConditionType === 'proximity' && (
+              <>
+                <Fader label="REQUIRED ACCURACY" value={proximityThreshold} display={`${proximityThreshold}%`} min={50} max={100} step={5} onChange={setProximityThreshold} />
+                <PlannerSwitch label="MUST MEET IT TO ADVANCE" checked={enforceWinCondition} onChange={setEnforceWinCondition} />
+              </>
+            )}
+            <PlannerSwitch label="CLOCK" note={timerEnabled ? 'Time scores: up to +150 under 20s' : 'No clock, take your time'} checked={timerEnabled} onChange={setTimerEnabled} />
+          </ConsoleModule>
+
+          <ConsoleModule label="PINGS" className="px-5 py-5 gap-5">
+            <PlannerSwitch label="UNLIMITED PINGS" checked={pingsMode === 'unlimited'} onChange={(v) => setPingsMode(v ? 'unlimited' : 'limited')} />
+            {pingsMode === 'limited' && <Fader label="PINGS" value={pingsCount} display={String(pingsCount)} min={1} max={20} step={1} onChange={setPingsCount} />}
+            <PlannerSwitch label="SHOW WHERE I PINGED" note={showPingLocations ? 'Numbered marks on the scope' : 'Hardcore: no marks, ears only'} checked={showPingLocations} onChange={setShowPingLocations} />
+            <PlannerSwitch label="REPLAYS" note={pingReplaysEnabled ? `Click a mark to hear it again (${replaysCount === 0 ? 'unlimited' : replaysCount})` : 'Remember what you heard'} checked={pingReplaysEnabled} onChange={setPingReplaysEnabled} />
+            {pingReplaysEnabled && <Fader label="REPLAYS" value={replaysCount} display={replaysCount === 0 ? 'UNLIMITED' : String(replaysCount)} min={0} max={10} step={1} onChange={setReplaysCount} />}
+          </ConsoleModule>
+        </div>
+
+        {/* Column 3: contact, audio, assists, dive */}
+        <div className="flex flex-col gap-6">
+          <ConsoleModule label="CONTACT" className="px-5 py-5 gap-5">
+            <div className="flex items-center gap-5">
+              <div className="flex-1"><Fader label="SIZE" value={targetSize[0]} display={`${targetSize[0]}PX`} min={40} max={150} step={10} onChange={(v) => setTargetSize([v])} /></div>
+              <span aria-hidden="true" className="sonar-scope rounded-lg w-[92px] h-[92px] flex-none flex items-center justify-center">
+                <span className="rounded-full border-2 border-sonar-phosphor/70" style={{ width: targetSize[0] * 0.55, height: targetSize[0] * 0.55, boxShadow: '0 0 10px rgb(var(--sonar-phosphor) / 0.35)' }} />
+              </span>
+            </div>
+            <PlannerRow label="MOVEMENT" note={movementMode === 'static' ? 'Stays put' : `Drifts once you've sent ${movementTrigger} pings`}>
+              <div className="flex gap-2" role="radiogroup" aria-label="Movement">
+                <SegmentKey active={movementMode === 'static'} onClick={() => setMovementMode('static')}>STILL</SegmentKey>
+                <SegmentKey active={movementMode === 'after-pings'} onClick={() => setMovementMode('after-pings')}>DRIFTS</SegmentKey>
+              </div>
+            </PlannerRow>
+            {movementMode === 'after-pings' && (
+              <Fader label="DRIFT AFTER" value={movementTrigger} display={`${movementTrigger} PINGS`} min={2} max={pingsMode === 'unlimited' ? 10 : Math.max(2, pingsCount - 1)} step={1} onChange={setMovementTrigger} />
+            )}
+          </ConsoleModule>
+
+          <ConsoleModule label="AUDIO · ASSISTS" className="px-5 py-5 gap-5">
+            <div role="radiogroup" aria-label="Sound theme" className="grid grid-cols-2 gap-3">
+              {AUDIO_THEMES.map(t => (
+                <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} onClick={() => setTheme(t.id)} className="flex items-center gap-2.5 bg-transparent border-0 p-0 cursor-pointer text-left">
+                  <StatusLamp color={theme === t.id ? 'green' : 'off'} size={12} />
+                  <span className={cn('font-label text-xs tracking-[0.12em]', theme === t.id ? 'text-sonar-text' : 'text-sonar-dim')}>{t.name.toUpperCase()}</span>
+                </button>
+              ))}
+            </div>
+            <PlannerSwitch label="DECOYS" note="Two hidden fakes answer every ping (clipped and flat)" checked={decoys} onChange={setDecoys} />
+            <PlannerRow label="ARENA">
+              <div className="flex gap-2" role="radiogroup" aria-label="Arena size">
+                {(Object.keys(ARENA_PRESETS) as Array<keyof typeof ARENA_PRESETS>).map(size => (
+                  <SegmentKey key={size} active={arenaSize === size} onClick={() => setArenaSize(size)}>{size.toUpperCase()}</SegmentKey>
+                ))}
+              </div>
+            </PlannerRow>
+            <PlannerSwitch label="HINTS" checked={hintsEnabled} onChange={setHintsEnabled} />
+            {hintsEnabled && (
+              <div className="flex gap-2" role="radiogroup" aria-label="Hint detail">
+                <SegmentKey active={hintLevel === 'basic'} onClick={() => setHintLevel('basic')}>BASIC</SegmentKey>
+                <SegmentKey active={hintLevel === 'detailed'} onClick={() => setHintLevel('detailed')}>DETAILED</SegmentKey>
+              </div>
+            )}
+          </ConsoleModule>
+
+          <div className="flex flex-wrap items-end gap-5">
+            <LitButton color="green" width={260} height={88} className="text-[30px]" onClick={handleBegin}>
+              <span>DIVE</span>
+              <span className="text-[12px] tracking-[0.22em] mt-1">{numberOfRounds === -1 ? 'COZY ROUNDS' : `${numberOfRounds} ROUND${numberOfRounds === 1 ? '' : 'S'}`}</span>
+            </LitButton>
+            <RubberKey className="h-12 text-sm mb-1" onClick={handleResetToDefaults}>DEFAULTS</RubberKey>
+          </div>
         </div>
       </div>
 
@@ -1273,6 +727,52 @@ export function CustomMode() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </ConsolePage>
+  );
+}
+
+/** A labelled planner setting with an optional note under it. */
+function PlannerRow({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="font-label text-xs tracking-[0.16em] text-sonar-text">{label}</span>
+      {children}
+      {note && <span className="font-typewriter text-sm text-sonar-dim">{note}</span>}
     </div>
+  );
+}
+
+/** On/off setting: label and note on the left, a lever on the right. */
+function PlannerSwitch({ label, note, checked, onChange }: { label: string; note?: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <span className="flex flex-col gap-1 min-w-0">
+        <span className="font-label text-xs tracking-[0.16em] text-sonar-text">{label}</span>
+        {note && <span className="font-typewriter text-sm text-sonar-dim">{note}</span>}
+      </span>
+      <Switch checked={checked} onCheckedChange={onChange} aria-label={label.toLowerCase()} />
+    </div>
+  );
+}
+
+/** Slider with its reading in a little phosphor window. */
+function Fader({ label, value, display, min, max, step, onChange }: { label: string; value: number; display: string; min: number; max: number; step: number; onChange: (v: number) => void }) {
+  return (
+    <div className="flex flex-col gap-2.5">
+      <span className="flex items-center justify-between gap-3">
+        <span className="font-label text-xs tracking-[0.16em] text-sonar-text">{label}</span>
+        <span className="rounded bg-[#070707] px-2 py-0.5 font-label text-sm tracking-[0.1em] sonar-phosphor-text" style={{ boxShadow: 'inset 0 2px 4px rgba(0,0,0,1)' }}>{display}</span>
+      </span>
+      <Slider value={[value]} onValueChange={(v) => onChange(v[0])} min={min} max={max} step={step} aria-label={label.toLowerCase()} />
+    </div>
+  );
+}
+
+/** One key in a row of mutually exclusive choices. */
+function SegmentKey({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <RubberKey role="radio" aria-checked={active} onClick={onClick} className={cn('h-10 px-3 text-sm gap-2', active && 'text-sonar-amber')}>
+      <StatusLamp color={active ? 'amber' : 'off'} size={8} />{children}
+    </RubberKey>
   );
 }

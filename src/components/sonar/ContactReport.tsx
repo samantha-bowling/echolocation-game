@@ -16,6 +16,12 @@ export interface ContactReportProps {
   difficulty: 'normal' | 'challenge';
   isBossLevel: boolean;
   passed: boolean;
+  /** Replace the mission/level lines (Custom games) */
+  headerLines?: string[];
+  /** Replace the CLEARED / NEED GRADE stamp text */
+  statusText?: string;
+  /** Score time (Challenge, or a Custom game with the timer on). Defaults to Challenge. */
+  timed?: boolean;
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -47,12 +53,15 @@ export function ContactReport({
   difficulty,
   isBossLevel,
   passed,
+  headerLines,
+  statusText,
+  timed = difficulty === 'challenge',
 }: ContactReportProps) {
   const c = score.components;
   const flavor = useMemo(() => getRankFlavor(score.rank), [score.rank]);
   const nextRank = getNextRankInfo(score.rank, difficulty);
   const pointsToNext = getPointsToNextRank(score.total, score.rank, difficulty);
-  const tips = generateStrategicTips(score, guess, pingsUsed, totalPings, timeElapsed, difficulty === 'challenge');
+  const tips = generateStrategicTips(score, guess, pingsUsed, totalPings, timeElapsed, timed);
 
   useEffect(() => {
     if (score.rank === 'SS') {
@@ -60,9 +69,9 @@ export function ContactReport({
     }
   }, [score.rank]);
 
-  const status = passed
+  const status = statusText ?? (passed
     ? (isBossLevel ? 'BOSS DEFEATED' : 'LEVEL CLEARED')
-    : (isBossLevel ? 'NEED GRADE A' : 'NEED GRADE B');
+    : (isBossLevel ? 'NEED GRADE A' : 'NEED GRADE B'));
 
   return (
     <div className="flex flex-col" aria-live="polite">
@@ -77,14 +86,18 @@ export function ContactReport({
       >
         <div style={{ filter: 'url(#sonar-ink)' }}>
           <div className="text-lg tracking-[0.12em]">CONTACT REPORT</div>
-          <div>MSN {pad2(missionNumber)} · {missionName.toUpperCase()}</div>
-          <div>LVL {pad2(levelInChapter)} OF 10{isBossLevel ? ' · BOSS' : ''}{difficulty === 'challenge' ? ' · CHALLENGE' : ''}</div>
+          {headerLines ? headerLines.map(l => <div key={l}>{l}</div>) : (
+            <>
+              <div>MSN {pad2(missionNumber)} · {missionName.toUpperCase()}</div>
+              <div>LVL {pad2(levelInChapter)} OF 10{isBossLevel ? ' · BOSS' : ''}{difficulty === 'challenge' ? ' · CHALLENGE' : ''}</div>
+            </>
+          )}
           <div className="mt-4">
             <ReportLine label="ACCURACY" value={`${guess.accuracy}%`} points={signed(c.accuracy)} />
             <ReportLine label="ON CONTACT" value={guess.hit ? 'YES' : `${guess.missDistance}PX OFF`} points={signed(c.hitBonus)} muted={!guess.hit} />
             {guess.hit && <ReportLine label="BULLSEYE" value={guess.bullseye ? 'YES' : '—'} points={signed(c.bullseyeBonus)} muted={!guess.bullseye} />}
-            <ReportLine label="SPARE PINGS" value={`${Math.max(0, totalPings - pingsUsed)} OF ${totalPings}`} points={signed(c.sparePingBonus)} muted={c.sparePingBonus === 0} />
-            <ReportLine label="TIME" value={`${timeElapsed.toFixed(1)}s`} points={difficulty === 'challenge' ? signed(c.timeScore) : 'n/a'} muted={difficulty !== 'challenge'} />
+            <ReportLine label="SPARE PINGS" value={Number.isFinite(totalPings) ? `${Math.max(0, totalPings - pingsUsed)} OF ${totalPings}` : 'UNLIMITED'} points={signed(c.sparePingBonus)} muted={c.sparePingBonus === 0} />
+            <ReportLine label="TIME" value={`${timeElapsed.toFixed(1)}s`} points={timed ? signed(c.timeScore) : 'n/a'} muted={!timed} />
             {c.replayBonus > 0 && <ReportLine label="REPLAYS SPARED" value="" points={signed(c.replayBonus)} />}
             {c.hintPenalty < 0 && <ReportLine label="HINT USED" value="" points={signed(c.hintPenalty)} />}
           </div>

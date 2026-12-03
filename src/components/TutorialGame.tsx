@@ -1,19 +1,11 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
-import { ArrowLeft, Target } from 'lucide-react';
 import { generateTargetPosition, getTargetCenter, Position, type Target as TargetShape } from '@/lib/game/coords';
 import { audioEngine } from '@/lib/audio/engine';
 import { GameCanvas } from './GameCanvas';
-import { GameStats } from './GameStats';
 import { TutorialOverlay } from './tutorial/TutorialOverlay';
-import { TutorialScoreExample } from './tutorial/TutorialScoreExample';
+import { BezelFrame, BrassPlate, ConsoleModule, LitButton, RubberKey, SonarFilterDefs, TapeLabel } from './sonar/ConsoleParts';
+import { useIsMobile } from '@/hooks/use-mobile';
 import {
   getTutorialState,
   saveTutorialState,
@@ -65,7 +57,7 @@ export function TutorialGame() {
     replaysUsed: 0,
   });
   const [demoPingsExperienced, setDemoPingsExperienced] = useState<Set<string>>(new Set());
-  const [isModalMinimized, setIsModalMinimized] = useState(false);
+  const isMobile = useIsMobile();
 
   // Responsive arena sizing
   const arenaSize = useArenaSize();
@@ -294,176 +286,113 @@ export function TutorialGame() {
     );
   }
 
+  const stepNumber = getStepNumber(tutorialState.currentStep);
+  const coach = (
+    <TutorialOverlay
+      step={tutorialState.currentStep}
+      onNext={handleNextStep}
+      onPrevious={handlePreviousStep}
+      onStepChange={handleStepChange}
+      onSkip={handleSkipTutorial}
+      onExitToMenu={handleExitToMenu}
+      onRestartTutorial={handleRestartTutorial}
+      totalSteps={8}
+      currentStepNumber={stepNumber}
+      demoPingsExperienced={demoPingsExperienced.size}
+      totalDemoPings={8}
+      stepOrder={stepOrder}
+      actualScore={actualScore}
+      proximity={actualProximity}
+      pingsUsed={pingHistory.length}
+      totalPings={6}
+      timeElapsed={finalTime || elapsedTime}
+      className="xl:min-h-[520px]"
+    />
+  );
+
   return (
-    <div className="min-h-screen flex flex-col items-center justify-start p-6 pb-80 echo-dots">
-      <div className="w-full max-w-5xl space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-center">
-          <h1 className="text-heading-2 font-display">
-            Tutorial Mode
-          </h1>
-        </div>
+    <div className="sonar-console min-h-screen relative">
+      <SonarFilterDefs />
+      <div className="mx-auto w-full max-w-[1320px] px-4 xl:px-8 py-5 flex flex-col gap-5">
+        <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+          <BrassPlate className="hidden md:block text-lg xl:text-xl">ECHO)))LOCATION · LOCATOR MK I</BrassPlate>
+          <TapeLabel className="text-lg xl:text-xl">TRAINING · SHEET {stepNumber} OF 8</TapeLabel>
+          <RubberKey className="h-11 text-sm" onClick={handleExitToMenu}>SURFACE</RubberKey>
+        </header>
 
+        <div className="flex flex-col xl:flex-row gap-6 items-center xl:items-start justify-center">
+          <div className="flex flex-col gap-4 items-center flex-none">
+            <BezelFrame padding={isMobile ? 10 : 24} className="flex-none">
+              <div className="relative">
+                <GameCanvas
+                  arenaSize={arenaSize}
+                  target={target}
+                  pingHistory={pingHistory.slice(-5)}
+                  finalGuess={finalGuess}
+                  gamePhase={gamePhase}
+                  gameState={tutorialState.currentStep === 'scoring' ? 'summary' : 'playing'}
+                  showHint={showHint && isTriangulationStep}
+                  currentHint={currentHint}
+                  onCanvasClick={handleCanvasClick}
+                  onPingReplay={handleReplayPing}
+                  replaysRemaining={replaysRemaining}
+                  replaysUsed={replaysUsedCount}
+                  canvasRef={canvasRef}
+                />
 
-        {/* Game Canvas */}
-        <div className="relative">
-          <GameCanvas
-            arenaSize={arenaSize}
-            target={target}
-            pingHistory={pingHistory.slice(-5)}
-            finalGuess={finalGuess}
-            gamePhase={gamePhase}
-            gameState={tutorialState.currentStep === 'scoring' ? 'summary' : 'playing'}
-            showHint={showHint && isTriangulationStep}
-            currentHint={currentHint}
-            onCanvasClick={handleCanvasClick}
-            onPingReplay={handleReplayPing}
-            replaysRemaining={replaysRemaining}
-            replaysUsed={replaysUsedCount}
-            canvasRef={canvasRef}
-          />
-          
-          {/* Demo Ping Overlay for audio-cues step */}
-          {tutorialState.currentStep === 'audio-cues' && (
-            <TooltipProvider>
-              <div className="absolute inset-0 pointer-events-none z-10">
-                {/* Target location indicator - FIXED at center for educational demo */}
-                <div
-                  className="absolute pointer-events-none z-30"
-                  style={{
-                    left: demoReferenceTarget.x,
-                    top: demoReferenceTarget.y,
-                    transform: 'translate(-50%, -50%)',
-                  }}
-                >
-                  <div className="w-16 h-16 rounded-full border-2 border-dashed border-accent/60 animate-pulse flex items-center justify-center">
-                    <Target className="w-6 h-6 text-accent" />
-                  </div>
-                  <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 whitespace-nowrap">
-                    <div className="text-xs bg-accent/20 px-3 py-1.5 rounded-full border border-accent/40 text-accent font-semibold">
-                      🎯 REFERENCE TARGET
+                {/* Practice pings for the 3D audio step */}
+                {tutorialState.currentStep === 'audio-cues' && (
+                  <div className="absolute inset-0 z-10 pointer-events-none">
+                    <div className="absolute pointer-events-none" style={{ left: demoReferenceTarget.x, top: demoReferenceTarget.y, transform: 'translate(-50%, -50%)' }}>
+                      <div className="w-16 h-16 rounded-full border-2 border-dashed border-sonar-phosphor/60" />
+                      <span className="absolute top-full mt-1 left-1/2 -translate-x-1/2 whitespace-nowrap font-crt text-base sonar-phosphor-text">CONTACT</span>
                     </div>
-                  </div>
-                </div>
-                
-                {demoPings.map(demo => {
-                  const isExperienced = demoPingsExperienced.has(demo.id);
-                  return (
-                    <Tooltip key={demo.id} delayDuration={200}>
-                      <TooltipTrigger asChild>
-                        <div
-                          className="absolute pointer-events-auto cursor-pointer hover:scale-110 transition-transform z-20"
-                          style={{
-                            left: demo.position.x,
-                            top: demo.position.y,
-                            transform: 'translate(-50%, -50%)',
-                          }}
+                    {demoPings.map(demo => {
+                      const heard = demoPingsExperienced.has(demo.id);
+                      return (
+                        <button
+                          key={demo.id}
+                          type="button"
+                          title={demo.description}
+                          aria-label={`Practice ping: ${demo.label}. ${demo.description}`}
+                          className={`absolute pointer-events-auto rounded-full border-2 flex items-center justify-center text-center px-1 font-crt leading-none ${isMobile ? 'w-11 h-11 -ml-[22px] -mt-[22px] text-[10px]' : 'w-[72px] h-[72px] -ml-9 -mt-9 text-[15px]'} sonar-phosphor-text cursor-pointer transition-opacity ${heard ? 'opacity-45 border-sonar-phosphor/40 bg-transparent' : 'border-sonar-phosphor bg-[rgb(var(--sonar-phosphor)/0.12)]'}`}
+                          style={{ left: demo.position.x, top: demo.position.y, boxShadow: heard ? 'none' : '0 0 14px rgb(var(--sonar-phosphor) / 0.45)' }}
                           onClick={(e) => {
                             e.stopPropagation();
-                            // Play demo ping with fixed reference target
-                            audioEngine.playPing(
-                              demo.position,
-                              demoReferenceTarget,
-                              Math.max(arenaSize.width, arenaSize.height)
-                            );
-                            // Mark as experienced
+                            audioEngine.playPing(demo.position, demoReferenceTarget, Math.max(arenaSize.width, arenaSize.height));
                             setDemoPingsExperienced(prev => new Set(prev).add(demo.id));
                           }}
                         >
-                          <div className={`relative transition-all ${isExperienced ? 'opacity-50' : 'opacity-100'}`}>
-                            {/* Pulse animation */}
-                            <div className={`absolute inset-0 ${!isExperienced ? 'animate-ping' : ''}`}>
-                              <div className="w-20 h-20 rounded-full bg-primary/30" />
-                            </div>
-                            
-                            {/* Main circle */}
-                            <div className={`w-20 h-20 rounded-full border-4 flex items-center justify-center transition-all ${
-                              isExperienced 
-                                ? 'bg-primary/20 border-primary/50' 
-                                : 'bg-primary/40 border-primary hover:scale-110'
-                            }`}>
-                              <div className="text-center px-2">
-                                <div className="text-xs font-bold text-primary-foreground leading-tight max-w-[70px]">
-                                  {demo.label}
-                                </div>
-                                {isExperienced && (
-                                  <div className="text-2xl">✓</div>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </TooltipTrigger>
-                      <TooltipContent side="top" className="max-w-xs">
-                        <p className="text-xs">{demo.description}</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  );
-                })}
+                          {demo.label}{heard ? ' ✓' : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </TooltipProvider>
-          )}
+            </BezelFrame>
+
+            {(gamePhase === 'confirming' || (gamePhase === 'pinging' && tutorialState.currentStep === 'place-guess') || gamePhase === 'placing') && (
+              <ConsoleModule className="flex-row flex-wrap items-center justify-center gap-5 py-4 px-6 w-full">
+                {gamePhase === 'pinging' && (
+                  <LitButton color="red" width={220} height={64} className="text-xl" onClick={handlePlaceFinalGuess}>PLACE GUESS</LitButton>
+                )}
+                {gamePhase === 'placing' && (
+                  <span className="font-marker text-xl text-sonar-grease" style={{ filter: 'url(#sonar-grease)' }}>click the scope to mark it</span>
+                )}
+                {gamePhase === 'confirming' && (
+                  <>
+                    <LitButton color="green" width={220} height={64} className="text-xl" onClick={handleNextStep}>CONFIRM</LitButton>
+                    <RubberKey onClick={() => resetPhase()}>REPOSITION</RubberKey>
+                  </>
+                )}
+              </ConsoleModule>
+            )}
+          </div>
+
+          <div className="w-full max-w-[860px] xl:w-[400px]">{coach}</div>
         </div>
-
-        {/* Action Buttons */}
-        {gamePhase === 'pinging' && tutorialState.currentStep === 'place-guess' && (
-          <div className="flex justify-center">
-            <Button
-              size="lg"
-              onClick={handlePlaceFinalGuess}
-              className="hover-lift"
-            >
-              Place Final Guess
-            </Button>
-          </div>
-        )}
-
-        {gamePhase === 'confirming' && (
-          <div className="flex justify-center gap-4">
-            <Button
-              variant="outline"
-              onClick={() => {
-                resetPhase();
-                // Stay on current step - don't reset
-              }}
-            >
-              Reposition
-            </Button>
-            <Button
-              size="lg"
-              onClick={handleNextStep}
-              className="hover-lift"
-            >
-              Confirm & Continue
-            </Button>
-          </div>
-        )}
       </div>
-
-      {/* Tutorial Overlay */}
-      <TutorialOverlay
-        step={tutorialState.currentStep}
-        onNext={handleNextStep}
-        onPrevious={handlePreviousStep}
-        onStepChange={handleStepChange}
-        onSkip={handleSkipTutorial}
-        onExitToMenu={handleExitToMenu}
-        onRestartTutorial={handleRestartTutorial}
-        isMinimized={isModalMinimized}
-        onToggleMinimize={() => setIsModalMinimized(!isModalMinimized)}
-        totalSteps={8}
-        currentStepNumber={getStepNumber(tutorialState.currentStep)}
-        demoPingsExperienced={demoPingsExperienced.size}
-        totalDemoPings={8}
-        stepOrder={stepOrder}
-        actualScore={actualScore}
-        proximity={actualProximity}
-        pingsUsed={pingHistory.length}
-        totalPings={6}
-        timeElapsed={finalTime || elapsedTime}
-      />
-
-      {/* Score Example Overlay for scoring step */}
     </div>
   );
 }

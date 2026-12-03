@@ -1,117 +1,42 @@
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { ConsolePage, PaperSheet } from '@/components/sonar/ConsoleParts';
+
+const link = 'text-[#2C3D8A] underline underline-offset-2 hover:text-[#1E4F8C]';
 
 export function Credits() {
   const navigate = useNavigate();
-
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="border-b border-border p-4">
-        <div className="max-w-4xl mx-auto flex items-center justify-between">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => navigate('/')}
-            className="hover-lift"
-          >
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Menu
-          </Button>
-          <h1 className="text-heading-2">Credits</h1>
-          <div className="w-20" />
-        </div>
-      </header>
-
-      {/* Content */}
-      <div className="max-w-2xl mx-auto p-6 space-y-12 py-12">
-        <div className="text-center space-y-4">
-          <h2 className="text-display font-display">
-            echo<span className="text-primary">)))</span>location
-          </h2>
-          <p className="text-muted-foreground">
-            An audio-first browser game about finding hidden targets using sound
-          </p>
-        </div>
-
-        <div className="flat-card space-y-6">
-          <div className="space-y-2">
-            <h3 className="text-heading-3">
-              Game Concept and Design by{' '}
-              <a 
-                href="https://samantha-bowling.com/" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="text-primary hover:text-primary/80 transition-colors inline-flex items-center gap-1"
-              >
-                Samantha Bowling
-                <span className="text-xs">↗</span>
-              </a>
-            </h3>
+    <ConsolePage title="CREDITS" onBack={() => navigate('/')}>
+      <div className="flex justify-center">
+        <PaperSheet rotate={-0.8} className="w-full max-w-[640px] px-6 py-9 sm:px-12 sm:py-12 text-[16px] sm:text-[17px] leading-7" aria-label="Credits">
+          <div className="sonar-scope rounded-lg px-4 py-6 text-center mb-8">
+            <span className="font-crt sonar-phosphor-text text-[clamp(36px,9vw,64px)] leading-none">echo)))location</span>
+            <span className="block font-crt sonar-phosphor-text opacity-80 tracking-[0.24em] text-sm sm:text-base mt-1">FIND WHAT YOU CAN'T SEE</span>
           </div>
-
-          <div className="space-y-2">
-            <h3 className="text-heading-3">
-              Built with{' '}
-              <a 
-                href="https://lovable.dev/invite/RFPUQB3" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="text-primary hover:text-primary/80 transition-colors inline-flex items-center gap-1"
-              >
-                Lovable
-                <span className="text-xs">↗</span>
-              </a>
-            </h3>
-            <ul className="text-small text-muted-foreground space-y-1">
-              <li>• React 18 + TypeScript</li>
-              <li>• Vite + TailwindCSS</li>
-              <li>• shadcn/ui + Radix UI</li>
-              <li>• Web Audio API</li>
-              <li>• Framer Motion</li>
-            </ul>
+          <div className="flex flex-col gap-6" style={{ filter: 'url(#sonar-ink)' }}>
+            <section>
+              <h2 className="m-0 text-[13px] font-normal tracking-[0.22em]">CONCEPT AND DESIGN</h2>
+              <p className="m-0 mt-1"><a className={link} href="https://samantha-bowling.com/" target="_blank" rel="noopener noreferrer">Samantha Bowling</a></p>
+            </section>
+            <section>
+              <h2 className="m-0 text-[13px] font-normal tracking-[0.22em]">BUILT WITH</h2>
+              <p className="m-0 mt-1"><a className={link} href="https://lovable.dev/invite/RFPUQB3" target="_blank" rel="noopener noreferrer">Lovable</a>, React 18 and TypeScript, Vite, Tailwind CSS, Radix UI and the Web Audio API.</p>
+            </section>
+            <section>
+              <h2 className="m-0 text-[13px] font-normal tracking-[0.22em]">SOUND</h2>
+              <p className="m-0 mt-1">Every ping and echo is synthesized live with oscillators and placed in 3D with HRTF panning.</p>
+            </section>
+            <section>
+              <h2 className="m-0 text-[13px] font-normal tracking-[0.22em]">FEEDBACK</h2>
+              <p className="m-0 mt-1">Found a bug or have an idea? <a className={link} href="mailto:hello@samantha-bowling.com">Send an email</a>.</p>
+            </section>
           </div>
-
-          <div className="space-y-2">
-            <h3 className="text-heading-3">Sound Design</h3>
-            <p className="text-small text-muted-foreground">
-              Procedurally generated audio using oscillators with spatial positioning
-            </p>
+          <div className="mt-9 pt-4 border-t border-dashed border-sonar-ink/40 flex flex-wrap items-center justify-between gap-3 text-sm">
+            <a className={link} href="https://funcool.games/" target="_blank" rel="noopener noreferrer">A funcool games project ↗</a>
+            <span>© {new Date().getFullYear()} funcool games</span>
           </div>
-
-          <div className="space-y-2">
-            <h3 className="text-heading-3">Feedback & Support</h3>
-            <p className="text-small text-muted-foreground">
-              Have feedback or found a bug?{' '}
-              <a 
-                href="mailto:hello@samantha-bowling.com" 
-                className="text-primary hover:text-primary/80 transition-colors"
-              >
-                Send us an email
-              </a>
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <a 
-              href="https://funcool.games/" 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="text-small text-primary hover:text-primary/80 transition-colors inline-flex items-center gap-1"
-            >
-              A funcool games project
-              <span className="text-xs">↗</span>
-            </a>
-          </div>
-        </div>
-
-        <div className="text-center pt-4 border-t border-border">
-          <p className="text-tiny text-muted-foreground">
-            © 2025 funcool games. All rights reserved.
-          </p>
-        </div>
+        </PaperSheet>
       </div>
-    </div>
+    </ConsolePage>
   );
 }

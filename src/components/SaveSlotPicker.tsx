@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect } from 'react';
-import { Plus, MoreVertical, Play, Trash2, Edit, Download, Share2, Copy } from 'lucide-react';
+import { MoreVertical, Play, Trash2, Edit, Download, Share2, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -98,39 +98,21 @@ export function SaveSlotPicker({
 
   if (slots.length === 0) {
     return (
-      <div className="flat-card py-12">
-        <div className="flex flex-col items-center justify-center gap-4">
-          <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center">
-            <Play className="w-8 h-8 text-muted-foreground" />
-          </div>
-          <div className="text-center space-y-1">
-            <h3 className="text-heading-3">No Saved Games</h3>
-            <p className="text-small text-muted-foreground">Start a new game to create your first save</p>
-          </div>
-          <Button onClick={onNewGame} size="lg" className="mt-2">
-            <Plus className="w-4 h-4 mr-2" />
-            New Game
-          </Button>
-        </div>
+      <div className="flex flex-col items-start gap-3">
+        <p className="m-0 font-typewriter text-sm text-sonar-dim">No dives in progress. Each dive saves itself as you play.</p>
       </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="text-heading-3">Saved Games</h3>
-        <Button onClick={onNewGame} size="sm">
-          <Plus className="w-4 h-4 mr-2" />
-          New Game
-        </Button>
-      </div>
+      <p className="m-0 font-typewriter text-sm text-sonar-dim">Pick up where you left off.</p>
 
       <div className="grid gap-3">
         {slots.map((slot) => (
           <div
             key={slot.id}
-            className="flat-card bg-card hover:bg-card/80 transition-colors group"
+            className="group rounded bg-[#0d0f0d] px-3 py-3 shadow-[inset_0_1px_4px_rgba(0,0,0,0.9)]"
           >
             <div className="flex items-start gap-3">
               {/* Slot Info */}
@@ -139,17 +121,17 @@ export function SaveSlotPicker({
                 className="flex-1 text-left min-w-0"
               >
                 <div className="flex items-start justify-between gap-2 mb-1">
-                  <h4 className="text-base font-semibold truncate">{slot.name}</h4>
-                  <Play className="w-4 h-4 text-primary flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" />
+                  <h4 className="m-0 font-stencil text-base tracking-[0.08em] text-sonar-text truncate">{slot.name.toUpperCase()}</h4>
+                  <span className="font-label text-xs tracking-[0.14em] text-sonar-amber opacity-0 group-hover:opacity-100 transition-opacity">RESUME ▸</span>
                 </div>
                 
                 <div className="space-y-1">
-                  <p className="text-small text-muted-foreground">
+                  <p className="m-0 font-label text-xs tracking-[0.1em] text-sonar-dim">
                     Round {slot.session.currentRound}
                     {slot.session.config.numberOfRounds > 1 && ` of ${slot.session.config.numberOfRounds}`}
                     {slot.session.config.numberOfRounds === -1 && ' (Cozy Mode)'}
                   </p>
-                  <p className="text-tiny text-muted-foreground">
+                  <p className="m-0 font-typewriter text-xs text-sonar-dim">
                     Last played {formatDistanceToNow(slot.lastPlayed, { addSuffix: true })}
                   </p>
                 </div>
@@ -161,7 +143,8 @@ export function SaveSlotPicker({
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="flex-shrink-0 opacity-60 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                    aria-label={`More actions for ${slot.name}`}
                   >
                     <MoreVertical className="w-4 h-4" />
                   </Button>
