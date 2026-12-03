@@ -6,6 +6,7 @@ import { StoredPing } from '@/hooks/usePingSystem';
 import { ArrowRight, ArrowUp, Volume2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { isCheatActive } from '@/lib/game/cheats';
+import { SonarFilterDefs } from './sonar/ConsoleParts';
 import { useIsMobile } from '@/hooks/use-mobile';
 
 interface Ripple {
@@ -139,107 +140,92 @@ export const GameCanvas = memo(function GameCanvas({
       })()
     : null;
 
+  const greaseFilter = { filter: 'url(#sonar-grease)' } as const;
+  const isReplayableNow = (onPingReplay && (replaysRemaining === undefined || replaysRemaining === -1 || replaysRemaining > 0)) && gamePhase === 'pinging';
+
   return (
     <div className="relative flex items-center justify-center">
-      {/* Hint Display */}
+      <SonarFilterDefs />
+
+      {/* Hint, typed on the scope */}
       {showHint && currentHint && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 flat-card bg-accent/20 border-accent/50 backdrop-blur-sm max-w-xs animate-fade-in">
-          <div className="flex items-center gap-2 text-accent-foreground">
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 max-w-xs px-3 py-2 rounded bg-black/70 border border-sonar-phosphor/40 animate-fade-in pointer-events-none">
+          <div className="flex items-center gap-2 font-crt text-lg sonar-phosphor-text">
             {currentHint.visualCue?.type === 'arrow' && (
-              <ArrowRight 
-                className="w-4 h-4 text-accent" 
-                style={{ 
-                  transform: `rotate(${(currentHint.visualCue.data.angle * 180 / Math.PI)}deg)` 
-                }}
+              <ArrowRight
+                className="w-4 h-4 text-sonar-phosphor"
+                style={{ transform: `rotate(${(currentHint.visualCue.data.angle * 180 / Math.PI)}deg)` }}
               />
             )}
-            <p className="text-sm font-medium">{currentHint.message}</p>
+            <p>{currentHint.message}</p>
           </div>
         </div>
       )}
 
-      {/* Game Canvas */}
+      {/* The scope (CRT tube) */}
       <div
         ref={canvasRef}
         onClick={onCanvasClick}
-        className="relative bg-card border-2 border-border rounded-2xl shadow-lg overflow-hidden select-none touch-manipulation"
+        className="relative sonar-scope overflow-hidden select-none touch-manipulation"
         style={{
           width: arenaSize.width,
           height: arenaSize.height,
+          borderRadius: `${Math.round(arenaSize.width * 0.048)}px / ${Math.round(arenaSize.height * 0.062)}px`,
           cursor: gamePhase === 'placing' ? 'crosshair' : 'pointer',
           overscrollBehavior: 'none',
           touchAction: 'manipulation',
         }}
       >
-        {/* Target Movement Indicator */}
+        {/* Target movement indicator */}
         {showTargetMovementIndicator && targetMoveCount > 0 && (
-          <div className="absolute top-2 right-2 flex items-center gap-1 text-xs text-muted-foreground bg-muted/80 px-2 py-1 rounded">
+          <div className="absolute top-3 right-4 z-10 flex items-center gap-1 font-crt text-lg sonar-phosphor-text opacity-80 pointer-events-none">
             {lastDriftAngle !== null && (
               <ArrowUp
-                className="w-3 h-3"
+                className="w-4 h-4"
                 aria-label="Last drift direction"
                 style={{ transform: `rotate(${lastDriftAngle + 90}deg)` }}
               />
             )}
-            Target moved {targetMoveCount}x
+            TARGET MOVED {targetMoveCount}X
           </div>
         )}
 
-        {/* Motion Trails - Show target movement history */}
+        {/* Motion trails: where the target has been (after the round) */}
         {gameState === 'summary' && targetMoveHistory.length > 0 && (
-          <svg
-            className="absolute inset-0 pointer-events-none"
-            style={{ width: '100%', height: '100%' }}
-          >
+          <svg className="absolute inset-0 pointer-events-none" style={{ width: '100%', height: '100%' }} aria-hidden="true">
             <defs>
-              <marker
-                id="arrowhead"
-                markerWidth="6"
-                markerHeight="6"
-                refX="5"
-                refY="3"
-                orient="auto"
-              >
-                <polygon
-                  points="0 0, 6 3, 0 6"
-                  fill="hsl(var(--muted-foreground))"
-                  opacity="0.4"
-                />
+              <marker id="arrowhead" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                <polygon points="0 0, 6 3, 0 6" fill="rgb(var(--sonar-phosphor))" opacity="0.5" />
               </marker>
             </defs>
             {targetMoveHistory.map((pos, i) => (
               <g key={i}>
-                {/* Ghost target at previous position */}
                 <circle
                   cx={pos.x}
                   cy={pos.y}
                   r={target.size / 2}
-                  fill="hsl(var(--muted))"
-                  opacity={0.1 + (i / targetMoveHistory.length) * 0.1}
-                  stroke="hsl(var(--muted-foreground))"
+                  fill="none"
+                  stroke="rgb(var(--sonar-phosphor))"
                   strokeWidth="1"
-                  strokeDasharray="4 2"
-                  strokeOpacity="0.2"
+                  strokeDasharray="4 3"
+                  strokeOpacity={0.15 + (i / targetMoveHistory.length) * 0.15}
                 />
-                {/* Arrow to next position */}
-                {i < targetMoveHistory.length && (
-                  <line
-                    x1={pos.x}
-                    y1={pos.y}
-                    x2={i === targetMoveHistory.length - 1 ? targetCenter.x : targetMoveHistory[i + 1].x}
-                    y2={i === targetMoveHistory.length - 1 ? targetCenter.y : targetMoveHistory[i + 1].y}
-                    stroke="hsl(var(--muted-foreground))"
-                    strokeWidth="1.5"
-                    strokeOpacity="0.3"
-                    markerEnd="url(#arrowhead)"
-                  />
-                )}
+                <line
+                  x1={pos.x}
+                  y1={pos.y}
+                  x2={i === targetMoveHistory.length - 1 ? targetCenter.x : targetMoveHistory[i + 1].x}
+                  y2={i === targetMoveHistory.length - 1 ? targetCenter.y : targetMoveHistory[i + 1].y}
+                  stroke="rgb(var(--sonar-phosphor))"
+                  strokeWidth="1.5"
+                  strokeOpacity="0.35"
+                  markerEnd="url(#arrowhead)"
+                />
               </g>
             ))}
           </svg>
         )}
 
-        {/* Phantom Targets - Show during gameplay */}
+        {/* Contacts during play: decoys plus the real target's starting circle, all identical */}
         {isPlaying && !decoysHiddenWhilePlaying && decoyCircles.map((circle) => {
           const crossed = crossedOut.includes(circle.key);
           return (
@@ -251,32 +237,33 @@ export const GameCanvas = memo(function GameCanvas({
               }}
               title={crossed ? 'Crossed out. Right-click to restore' : 'Right-click to cross out'}
               className={cn(
-                "absolute rounded-full border-2 border-muted-foreground/20 bg-muted/10 animate-glitch",
+                "absolute rounded-full border-[1.5px] border-dashed border-sonar-phosphor/50 animate-glitch",
                 circle.isPhantom && phantomsDimmed && "opacity-40",
-                crossed && "opacity-50"
+                crossed && "opacity-60"
               )}
               style={{
                 left: circle.target.position.x,
                 top: circle.target.position.y,
                 width: circle.target.size,
                 height: circle.target.size,
+                boxShadow: '0 0 10px rgb(var(--sonar-phosphor) / 0.2)',
               }}
             >
               {crossed && (
-                <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" aria-hidden="true">
-                  <path d="M22 24 L78 76 M78 22 L24 78" stroke="hsl(var(--echo-warning))" strokeWidth="7" strokeLinecap="round" fill="none" />
+                <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" aria-hidden="true" style={greaseFilter}>
+                  <path d="M22 24 L78 76 M78 22 L24 78" stroke="#F0E2A0" strokeOpacity="0.9" strokeWidth="7" strokeLinecap="round" fill="none" />
                 </svg>
               )}
             </div>
           );
         })}
         {isPlaying && !decoysHiddenWhilePlaying && decoyCircles.length > 0 && (
-          <div className="absolute left-3 bottom-3 text-xs text-muted-foreground bg-muted/70 px-2 py-1 rounded pointer-events-none">
-            Every contact answers. Right-click one to cross it out.
+          <div className="absolute left-5 bottom-4 z-10 font-marker text-base text-sonar-grease/80 pointer-events-none" style={greaseFilter}>
+            every contact answers · right-click to cross out
           </div>
         )}
 
-        {/* Phantom Targets - Show with labels in summary */}
+        {/* Decoys and the real target, labeled after the round */}
         {phantomTargets.length > 0 && !isPlaying && (
           <>
             {phantomTargets.map((phantom) => {
@@ -284,20 +271,12 @@ export const GameCanvas = memo(function GameCanvas({
               return (
                 <div key={phantom.id}>
                   <div
-                    className="absolute rounded-full border-2 border-muted-foreground/30 bg-muted/20"
-                    style={{
-                      left: phantom.position.x,
-                      top: phantom.position.y,
-                      width: phantom.size,
-                      height: phantom.size,
-                    }}
+                    className="absolute rounded-full border border-dashed border-sonar-phosphor/40"
+                    style={{ left: phantom.position.x, top: phantom.position.y, width: phantom.size, height: phantom.size }}
                   />
                   <div
-                    className="absolute text-xs font-semibold text-muted-foreground px-2 py-1 bg-muted/80 rounded"
-                    style={{
-                      left: phantomCenter.x - 25,
-                      top: phantomCenter.y - 30,
-                    }}
+                    className="absolute font-crt text-lg sonar-phosphor-text opacity-70"
+                    style={{ left: phantomCenter.x - 26, top: phantomCenter.y - phantom.size / 2 - 26 }}
                   >
                     DECOY
                   </div>
@@ -307,41 +286,32 @@ export const GameCanvas = memo(function GameCanvas({
           </>
         )}
 
-        {/* Reveal Target Cheat - Random Quick Blink */}
+        {/* Reveal Target cheat: random faint blink */}
         {showRevealHint && (
           <div
-            className="absolute rounded-full border border-accent/20 pointer-events-none transition-opacity duration-100"
+            className="absolute rounded-full pointer-events-none"
             style={{
               left: target.position.x,
               top: target.position.y,
               width: target.size,
               height: target.size,
-              background: 'rgba(59, 130, 246, 0.08)',
-              opacity: 0.15,
+              background: 'rgb(var(--sonar-phosphor) / 0.06)',
             }}
           />
         )}
 
-        {/* Ripple effects */}
+        {/* Ripple when a ping goes out */}
         {ripples.map(ripple => (
           <div
             key={ripple.id}
             className="ping-ripple"
-            style={{
-              left: ripple.x - 20,
-              top: ripple.y - 20,
-              width: 40,
-              height: 40,
-            }}
+            style={{ left: ripple.x - 20, top: ripple.y - 20, width: 40, height: 40 }}
           />
         ))}
 
-        {/* Consolidated SVG overlay for all connecting lines */}
+        {/* Lines between pings, and from the guess to the target after the round */}
         {showPingLocations && pingHistory.length > 1 && (
-          <svg
-            className="absolute inset-0 pointer-events-none"
-            style={{ width: '100%', height: '100%' }}
-          >
+          <svg className="absolute inset-0 pointer-events-none" style={{ width: '100%', height: '100%' }} aria-hidden="true">
             {pingHistory.slice(0, -1).map((ping, i) => (
               <line
                 key={i}
@@ -349,112 +319,124 @@ export const GameCanvas = memo(function GameCanvas({
                 y1={ping.position.y}
                 x2={pingHistory[i + 1].position.x}
                 y2={pingHistory[i + 1].position.y}
-                stroke="hsl(var(--primary))"
+                stroke="rgb(var(--sonar-phosphor))"
                 strokeWidth="1"
-                strokeOpacity="0.3"
+                strokeOpacity="0.2"
                 strokeDasharray="4 4"
               />
             ))}
-            {/* Guess-to-target line */}
-            {(gameState === 'summary' || gameState === 'round-transition') && finalGuess && (
-              <line
-                x1={finalGuess.x}
-                y1={finalGuess.y}
-                x2={targetCenter.x}
-                y2={targetCenter.y}
-                stroke="hsl(var(--accent))"
-                strokeWidth="2"
-                strokeDasharray="6 3"
-              />
-            )}
+          </svg>
+        )}
+        {(gameState === 'summary' || gameState === 'round-transition') && finalGuess && (
+          <svg className="absolute inset-0 pointer-events-none" style={{ width: '100%', height: '100%' }} aria-hidden="true">
+            <line
+              x1={finalGuess.x}
+              y1={finalGuess.y}
+              x2={targetCenter.x}
+              y2={targetCenter.y}
+              stroke="rgb(var(--sonar-phosphor))"
+              strokeWidth="1.5"
+              strokeOpacity="0.7"
+              strokeDasharray="6 4"
+            />
           </svg>
         )}
 
-        {/* Ping History markers */}
+        {/* Pings: phosphor blips with grease-pencil numbers */}
         {showPingLocations && pingHistory.map((ping, i) => {
-          const isReplayable = onPingReplay && (replaysRemaining === undefined || replaysRemaining === -1 || replaysRemaining > 0);
+          const isLatest = i === pingHistory.length - 1;
           const hasBeenReplayed = ping.isReplayed;
-          
+          const blipOpacity = isLatest ? 1 : 0.65 - (i / pingHistory.length) * 0.3;
+          const hit = isMobile ? 32 : 26;
           return (
             <div
               key={i}
               onClick={(e) => {
-                if (isReplayable && gamePhase === 'pinging') {
+                if (isReplayableNow) {
                   e.stopPropagation();
-                  onPingReplay(i);
+                  onPingReplay!(i);
                 }
               }}
               className={cn(
-                "absolute rounded-full transition-all flex items-center justify-center text-xs font-bold",
-                isMobile ? "w-8 h-8" : "w-6 h-6",
-                isReplayable && gamePhase === 'pinging'
-                  ? "cursor-pointer hover:scale-125 hover:border-2 hover:border-accent bg-primary/40"
-                  : "bg-primary",
-                hasBeenReplayed && "ring-2 ring-accent ring-offset-1 ring-offset-background"
+                "absolute rounded-full flex items-center justify-center transition-transform",
+                isReplayableNow && "cursor-pointer hover:scale-125",
+                hasBeenReplayed && "ring-1 ring-sonar-amber/70"
               )}
-              style={{
-                left: ping.position.x - (isMobile ? 16 : 12),
-                top: ping.position.y - (isMobile ? 16 : 12),
-                opacity: 0.6 - (i / pingHistory.length) * 0.3,
-                animation: hasBeenReplayed ? 'pulse 1s ease-in-out' : 'none',
-              }}
-              title={isReplayable ? 'Click to replay ping' : undefined}
+              style={{ left: ping.position.x - hit / 2, top: ping.position.y - hit / 2, width: hit, height: hit }}
+              title={isReplayableNow ? 'Click to replay ping' : undefined}
             >
-              {isReplayable && gamePhase === 'pinging' ? (
-                <Volume2 className="w-3 h-3 text-primary-foreground" />
-              ) : (
-                <span className="text-primary-foreground">{i + 1}</span>
-              )}
-              <div className="absolute inset-0 rounded-full bg-primary/30 animate-ping-fade" />
+              <span
+                className="block rounded-full"
+                style={{
+                  width: isLatest ? 12 : 8,
+                  height: isLatest ? 12 : 8,
+                  opacity: blipOpacity,
+                  background: isLatest ? '#F0FFF2' : 'rgb(var(--sonar-phosphor))',
+                  boxShadow: isLatest
+                    ? '0 0 8px 3px rgb(var(--sonar-phosphor)), 0 0 30px 10px rgb(var(--sonar-phosphor) / 0.5)'
+                    : '0 0 10px 3px rgb(var(--sonar-phosphor) / 0.35)',
+                }}
+              />
+              <span
+                className="absolute font-marker text-[26px] leading-none text-sonar-grease/90 pointer-events-none"
+                style={{ left: hit - 2, top: -hit + 2, textShadow: '0 0 2px rgba(0,0,0,0.8)' }}
+              >
+                {isReplayableNow ? <Volume2 className="w-4 h-4" aria-label={`Replay ping ${i + 1}`} /> : i + 1}
+              </span>
             </div>
           );
         })}
 
-        {/* Final Guess Marker */}
+        {/* Final guess: grease-pencil X on the glass */}
         {finalGuess && (
-          <div
-            className="absolute w-8 h-8"
-            style={{
-              left: finalGuess.x - 16,
-              top: finalGuess.y - 16,
-            }}
-          >
-            <div className="relative w-full h-full">
-              {/* Crosshair */}
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="w-full h-0.5 bg-destructive" />
-              </div>
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="w-0.5 h-full bg-destructive" />
-              </div>
-              <div className="absolute inset-0 rounded-full border-2 border-destructive animate-ping" />
-            </div>
+          <div className="absolute w-10 h-10 pointer-events-none" style={{ left: finalGuess.x - 20, top: finalGuess.y - 20 }} aria-hidden="true">
+            <svg className="w-full h-full" viewBox="0 0 40 40" style={greaseFilter}>
+              <path d="M8 8 L32 32 M32 8 L8 32" stroke="#FFB238" strokeWidth="4" strokeLinecap="round" fill="none" />
+            </svg>
           </div>
         )}
 
-        {/* Show target after guess is confirmed */}
+        {/* The real target, revealed after the guess */}
         {(gameState === 'summary' || gameState === 'round-transition') && (
           <>
             <div
-              className="absolute rounded-full border-2 border-accent bg-accent/20"
+              className="absolute rounded-full border-2 border-sonar-phosphor"
               style={{
                 left: target.position.x,
                 top: target.position.y,
                 width: target.size,
                 height: target.size,
+                boxShadow: '0 0 16px rgb(var(--sonar-phosphor) / 0.6), inset 0 0 16px rgb(var(--sonar-phosphor) / 0.4)',
               }}
             />
             <div
-              className="absolute text-xs font-semibold text-accent px-2 py-1 bg-accent/80 rounded"
+              className="absolute w-3.5 h-3.5 rounded-full"
               style={{
-                left: targetCenter.x - 20,
-                top: targetCenter.y - 30,
+                left: targetCenter.x - 7,
+                top: targetCenter.y - 7,
+                background: '#F0FFF2',
+                boxShadow: '0 0 10px 4px rgb(var(--sonar-phosphor)), 0 0 44px 14px rgb(var(--sonar-phosphor) / 0.55)',
+              }}
+            />
+            <div
+              className="absolute font-crt text-2xl sonar-phosphor-text whitespace-nowrap"
+              style={{
+                // Keep the label on the scope when the target is near the right edge
+                left: targetCenter.x + target.size / 2 + 90 > arenaSize.width
+                  ? targetCenter.x - target.size / 2 - 86
+                  : targetCenter.x + target.size / 2 + 8,
+                top: Math.max(6, targetCenter.y - target.size / 2 - 10),
               }}
             >
-              REAL
+              CONTACT
             </div>
           </>
         )}
+
+        {/* Tube surface: scan lines, an occasional rolling band, smudged glass */}
+        <span aria-hidden="true" className="sonar-scanlines absolute inset-0 pointer-events-none" />
+        <span aria-hidden="true" className="sonar-rollband absolute left-0 right-0 top-0 pointer-events-none" />
+        <span aria-hidden="true" className="sonar-glass absolute inset-0 opacity-90 pointer-events-none" />
       </div>
     </div>
   );

@@ -245,6 +245,9 @@ const BOSS_PROGRESSION_RANKS = ['SS', 'S+', 'S', 'S-', 'A+', 'A'];
 /**
  * Get rank based on score and difficulty
  */
+/** Display a rank with a real minus sign (ranks are stored as "A-"). */
+export const formatRank = (rank: string) => rank.replace('-', '\u2212');
+
 export function getRank(score: number, difficulty: 'normal' | 'challenge' = 'normal'): string {
   const thresholds = getRankThresholds(difficulty);
   for (const { rank, threshold } of thresholds) {

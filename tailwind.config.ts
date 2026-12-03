@@ -18,8 +18,28 @@ export default {
         sans: ['Space Grotesk', 'sans-serif'],
         mono: ['IBM Plex Mono', 'monospace'],
         display: ['Space Grotesk', 'sans-serif'],
+        // Analog sonar console
+        stencil: ['"Stardos Stencil"', 'serif'],
+        nixie: ['"Nixie One"', 'serif'],
+        marker: ['"Permanent Marker"', 'cursive'],
+        crt: ['VT323', 'monospace'],
+        typewriter: ['"Special Elite"', '"Courier New"', 'monospace'],
+        label: ['"Share Tech Mono"', 'monospace'],
       },
       colors: {
+        // Analog sonar console palette (theme-independent: the console is always dark)
+        sonar: {
+          phosphor: "rgb(var(--sonar-phosphor) / <alpha-value>)",
+          amber: "#FFB238",
+          nixie: "#FF8A2A",
+          text: "#E3DFD0",
+          dim: "#BDB8A6",
+          grease: "#F0E2A0",
+          ink: "#262118",
+          paper: "#EFE8D5",
+          stamp: "#B42A1A",
+          "stamp-blue": "#1E4F8C",
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

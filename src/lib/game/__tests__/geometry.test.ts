@@ -99,6 +99,7 @@ describe('chapter stats helpers', () => {
 describe('getMobileArenaSize', () => {
   it('never collapses on short screens', () => {
     expect(getMobileArenaSize(390, 500).height).toBeGreaterThanOrEqual(240);
-    expect(getMobileArenaSize(390, 844)).toEqual({ width: 358, height: 268.5 });
+    expect(getMobileArenaSize(390, 844)).toEqual({ width: 358, height: 424 });
+    expect(getMobileArenaSize(390, 844, 56)).toEqual({ width: 334, height: 418 });
   });
 });
