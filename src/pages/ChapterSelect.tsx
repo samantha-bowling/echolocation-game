@@ -1,169 +1,90 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Trophy, Target, BarChart3 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { ChapterCard } from '@/components/ChapterCard';
 import { CHAPTERS } from '@/lib/game/chapters';
-import { loadChapterStats, loadChapterProgress, ChapterStats as ChapterStatsType, saveChapterProgress, getDifficultyPreference, getLevelsCompleted } from '@/lib/game/chapterStats';
+import {
+  loadChapterStats, getDifficultyPreference, setDifficultyPreference, getLevelsCompleted, type ChapterStats,
+} from '@/lib/game/chapterStats';
 import { isCheatActive } from '@/lib/game/cheats';
-import { useEffect, useState } from 'react';
+import { ConsolePage, DymoLabel, NixieDisplay, RubberKey, ThrowSwitch } from '@/components/sonar/ConsoleParts';
+import { MissionFolder, type MissionState } from '@/components/sonar/MissionFolder';
 
+const PROGRESS_KEY = 'echo_classic_progress';
+
+function loadCurrentChapter(): number {
+  try {
+    const saved = localStorage.getItem(PROGRESS_KEY);
+    return saved ? JSON.parse(saved).chapter || 1 : 1;
+  } catch {
+    return 1;
+  }
+}
+
+/** The mission chart: one folder per chapter. */
 export default function ChapterSelect() {
   const navigate = useNavigate();
-  const [chapterStats, setChapterStats] = useState(loadChapterStats());
-  const [currentProgress, setCurrentProgress] = useState({ level: 1, chapter: 1 });
+  const [chapterStats] = useState(loadChapterStats);
+  const [currentChapter] = useState(loadCurrentChapter);
+  const [difficulty, setDifficulty] = useState<'normal' | 'challenge'>(getDifficultyPreference);
 
-  useEffect(() => {
-    const savedProgress = localStorage.getItem('echo_classic_progress');
-    if (savedProgress) {
-      try {
-        const progress = JSON.parse(savedProgress);
-        setCurrentProgress({ level: progress.level, chapter: progress.chapter });
-      } catch {
-        // Ignore
-      }
-    }
-  }, []);
+  const changeDifficulty = (next: 'normal' | 'challenge') => {
+    setDifficulty(next);
+    setDifficultyPreference(next);
+  };
 
-  const handleContinueChapter = (chapterId: number, currentLevel: number) => {
-    const startLevel = (chapterId - 1) * 10 + currentLevel;
-    
-    localStorage.setItem('echo_classic_progress', JSON.stringify({
-      level: startLevel,
-      chapter: chapterId,
-    }));
-    
+  const startAt = (chapterId: number, levelInChapter: number) => {
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify({ level: (chapterId - 1) * 10 + levelInChapter, chapter: chapterId }));
     navigate('/classic');
   };
 
-  const handleRestartChapter = (chapterId: number) => {
-    const startLevel = (chapterId - 1) * 10 + 1;
-    
-    localStorage.setItem('echo_classic_progress', JSON.stringify({
-      level: startLevel,
-      chapter: chapterId,
-    }));
-    
-    navigate('/classic');
+  const isUnlocked = (chapterId: number): boolean => {
+    if (chapterId === 1 || isCheatActive('UNLOCK_ALL')) return true;
+    const stats = chapterStats[chapterId];
+    const hasProgress = (stats?.normal.levelsCompleted || 0) > 0 || (stats?.challenge.levelsCompleted || 0) > 0;
+    return !!chapterStats[chapterId - 1]?.completed || hasProgress || currentChapter >= chapterId;
   };
 
-  const handleStartChapter = (chapterId: number) => {
-    handleRestartChapter(chapterId);
-  };
-
-  const isChapterUnlocked = (chapterId: number): boolean => {
-    // Check if UNLOCK_ALL cheat is active
-    if (isCheatActive('UNLOCK_ALL')) return true;
-    
-    if (chapterId === 1) return true;
-    
-    const prevChapterStats = chapterStats[chapterId - 1];
-    const normalLevels = chapterStats[chapterId]?.normal.levelsCompleted || 0;
-    const challengeLevels = chapterStats[chapterId]?.challenge.levelsCompleted || 0;
-    const hasProgressInChapter = normalLevels > 0 || challengeLevels > 0;
-    const isCurrentChapter = currentProgress.chapter === chapterId;
-    
-    // Chapter is unlocked if:
-    // - Previous chapter completed
-    // - Has progress in this chapter (fixes cheat edge case)
-    // - Currently playing this chapter
-    // - Beyond this chapter
-    return (
-      prevChapterStats?.completed ||
-      hasProgressInChapter ||
-      isCurrentChapter ||
-      currentProgress.chapter > chapterId
-    );
-  };
-
-  const areAllChaptersUnlocked = (): boolean => {
-    return CHAPTERS.every(chapter => isChapterUnlocked(chapter.id));
-  };
-
-  const allUnlocked = areAllChaptersUnlocked();
-
-  const chapterStatList = Object.values(chapterStats) as ChapterStatsType[];
-  const totalLevelsCompleted = chapterStatList.reduce(
-    (sum, stat) => sum + getLevelsCompleted(stat),
-    0
-  );
-  const totalChaptersCompleted = chapterStatList.filter(
-    (stat) => stat?.completed
-  ).length;
+  const statList = Object.values(chapterStats) as ChapterStats[];
+  const missionsDone = statList.filter(s => s?.completed).length;
+  const levelsDone = statList.reduce((sum, s) => sum + getLevelsCompleted(s), 0);
 
   return (
-    <div className="min-h-screen p-6 echo-dots">
-      <div className="max-w-6xl mx-auto space-y-8 animate-fade-in">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <Button variant="ghost" onClick={() => navigate('/')} className="gap-2">
-            <ArrowLeft className="w-4 h-4" />
-            Back to Menu
-          </Button>
-          <Button variant="outline" onClick={() => navigate('/classic-stats')} className="gap-2">
-            <BarChart3 className="w-4 h-4" />
-            Stats
-          </Button>
-        </div>
-
-        {/* Title & Stats */}
-        <div className="text-center space-y-4">
-          <h1 className="text-display font-display tracking-tight">
-            Chapter Select
-          </h1>
-          <p className="text-muted-foreground">
-            Choose your challenge and master the art of echolocation
-          </p>
-
-          {/* Overall Progress */}
-          <div className="flex items-center justify-center gap-8 pt-4">
-            <div className="flex items-center gap-2">
-              <Trophy className="w-5 h-5 text-primary" />
-              <div>
-                <div className="text-2xl font-display font-bold text-foreground">
-                  {totalChaptersCompleted}/5
-                </div>
-                <div className="text-xs text-muted-foreground">Chapters Complete</div>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Target className="w-5 h-5 text-accent" />
-              <div>
-                <div className="text-2xl font-display font-bold text-foreground">
-                  {totalLevelsCompleted}/50
-                </div>
-                <div className="text-xs text-muted-foreground">Levels Complete</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Chapter Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {CHAPTERS.map((chapter) => {
-          const stats = chapterStats[chapter.id];
-          const difficulty = getDifficultyPreference();
-          const difficultyStats = stats?.[difficulty];
-          const hasProgress = difficultyStats && difficultyStats.levelsCompleted > 0;
-          const isCompleted = stats?.completed || false;
-          
+    <ConsolePage
+      title="MISSION CHART"
+      onBack={() => navigate('/')}
+      right={
+        <>
+          <div className="flex flex-col gap-1.5 items-start"><DymoLabel>MISSIONS</DymoLabel><NixieDisplay size="sm" value={`${missionsDone}/5`} label={`${missionsDone} of 5 missions complete`} /></div>
+          <div className="flex flex-col gap-1.5 items-start"><DymoLabel>LEVELS</DymoLabel><NixieDisplay size="sm" value={String(levelsDone).padStart(2, '0')} label={`${levelsDone} of 50 levels cleared`} /></div>
+          <ThrowSwitch label="Difficulty" value={difficulty} up={{ value: 'normal', label: 'NORMAL' }} down={{ value: 'challenge', label: 'CHALLENGE' }} onChange={changeDifficulty} />
+        </>
+      }
+    >
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-x-6 gap-y-8 xl:mt-6">
+        {CHAPTERS.map(chapter => {
+          const stats = chapterStats[chapter.id]?.[difficulty];
+          const cleared = stats?.levelsCompleted || 0;
+          const unlocked = isUnlocked(chapter.id);
+          const state: MissionState = !unlocked ? 'locked' : cleared >= 10 ? 'cleared' : 'active';
+          const nextLevel = Math.min(10, cleared + 1);
           return (
-            <ChapterCard
+            <MissionFolder
               key={chapter.id}
               chapter={chapter}
-              stats={stats || null}
-              isUnlocked={isChapterUnlocked(chapter.id)}
-              allChaptersUnlocked={allUnlocked}
-              difficulty={difficulty}
-              currentLevelInChapter={(difficultyStats?.levelsCompleted || 0) + 1}
-              onContinue={hasProgress ? () => handleContinueChapter(chapter.id, (difficultyStats?.levelsCompleted || 0) + 1) : undefined}
-              onRestart={hasProgress || isCompleted ? () => handleRestartChapter(chapter.id) : undefined}
-              onStart={!hasProgress && !isCompleted ? () => handleStartChapter(chapter.id) : undefined}
-              onClick={!hasProgress && !allUnlocked ? () => handleStartChapter(chapter.id) : undefined}
+              state={state}
+              levelsCleared={cleared}
+              bestRank={stats?.bestRank}
+              avgScore={stats?.avgScore}
+              nextLevel={nextLevel}
+              onPlay={() => startAt(chapter.id, state === 'cleared' ? 1 : nextLevel)}
+              onReplay={() => startAt(chapter.id, 1)}
             />
           );
         })}
       </div>
+      <div className="flex flex-wrap items-center justify-between gap-4 font-label text-xs sm:text-sm tracking-[0.12em] text-sonar-dim">
+        <span>LAMPS = LEVELS CLEARED · STAMP = BEST GRADE · {difficulty.toUpperCase()}</span>
+        <RubberKey className="h-12 text-base" onClick={() => navigate('/logbook')}>LOGBOOK</RubberKey>
       </div>
-    </div>
+    </ConsolePage>
   );
 }

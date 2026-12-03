@@ -233,3 +233,91 @@ export function RubberKey({ children, className, ...props }: ButtonHTMLAttribute
     </button>
   );
 }
+
+/** Two-position lever switch (e.g. NORMAL / CHALLENGE). The top label is the "up" position. */
+export function ThrowSwitch<T extends string>({
+  value, up, down, onChange, label, className,
+}: { value: T; up: { value: T; label: string }; down: { value: T; label: string }; onChange: (v: T) => void; label: string; className?: string }) {
+  const isUp = value === up.value;
+  return (
+    <div className={cn('inline-flex flex-col items-center gap-1 font-label text-xs tracking-[0.14em]', className)}>
+      <button type="button" onClick={() => onChange(up.value)} className={cn('bg-transparent border-0 p-0 tracking-[0.14em] cursor-pointer', isUp ? 'text-sonar-text' : 'text-sonar-dim/60')}>
+        {up.label}
+      </button>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={!isUp}
+        aria-label={`${label}: ${isUp ? up.label : down.label}`}
+        onClick={() => onChange(isUp ? down.value : up.value)}
+        className="sonar-throw relative w-[38px] h-[62px] rounded-md border-0 p-0 cursor-pointer"
+      >
+        <span aria-hidden="true" className="sonar-throw-bat absolute left-[14px] w-[10px] h-[30px] rounded-[5px]" style={{ top: isUp ? 6 : 26 }} />
+      </button>
+      <button type="button" onClick={() => onChange(down.value)} className={cn('bg-transparent border-0 p-0 tracking-[0.14em] cursor-pointer', !isUp ? 'text-sonar-text' : 'text-sonar-dim/60')}>
+        {down.label}
+      </button>
+    </div>
+  );
+}
+
+type LampColor = 'green' | 'amber' | 'red' | 'off';
+const LAMP_CLASS: Record<LampColor, string> = {
+  green: 'sonar-lamp-green', amber: 'sonar-lamp-amber', red: 'sonar-lamp-red', off: 'sonar-lamp-off',
+};
+
+/** Small round indicator lamp. */
+export function StatusLamp({ color, size = 18, className }: { color: LampColor; size?: number; className?: string }) {
+  return <span aria-hidden="true" className={cn('sonar-lamp', LAMP_CLASS[color], className)} style={{ width: size, height: size }} />;
+}
+
+/** A row of lamps showing n of total lit (levels cleared, charges left...). */
+export function LampRow({ lit, total, color = 'green', size = 12, label }: { lit: number; total: number; color?: LampColor; size?: number; label: string }) {
+  return (
+    <span role="img" aria-label={label} className="inline-flex flex-wrap items-center gap-1.5">
+      {Array.from({ length: total }, (_, i) => <StatusLamp key={i} color={i < lit ? color : 'off'} size={size} />)}
+    </span>
+  );
+}
+
+/** Rubber-stamped word on paper. */
+export function Stamp({ children, color = 'red', className, rotate = -8 }: { children: ReactNode; color?: 'red' | 'blue' | 'amber'; className?: string; rotate?: number }) {
+  const tone = color === 'red' ? 'text-sonar-stamp' : color === 'blue' ? 'text-sonar-stamp-blue' : 'text-[#B06A10]';
+  return <span className={cn('sonar-stamp-mark', tone, className)} style={{ transform: `rotate(${rotate}deg)` }}>{children}</span>;
+}
+
+/** Sheet of typed paper. Text inside gets the typewriter-ink roughness. */
+export function PaperSheet({ children, className, rotate = 0, as: Tag = 'article', ...rest }: {
+  children: ReactNode; className?: string; rotate?: number; as?: 'article' | 'section' | 'div'; 'aria-label'?: string;
+}) {
+  return (
+    <Tag className={cn('sonar-paper relative font-typewriter', className)} style={{ transform: rotate ? `rotate(${rotate}deg)` : undefined, boxShadow: '0 12px 24px rgba(0,0,0,0.6)' }} {...rest}>
+      {children}
+    </Tag>
+  );
+}
+
+/** Page shell for every non-game screen: painted panel, filters, header with a back key and brass title. */
+export function ConsolePage({
+  title, onBack, backLabel = 'SURFACE', right, children, className,
+}: { title: ReactNode; onBack?: () => void; backLabel?: string; right?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <div className="sonar-console min-h-screen relative overflow-x-hidden">
+      <SonarFilterDefs />
+      <div className={cn('mx-auto w-full max-w-[1320px] px-4 sm:px-8 py-5 sm:py-8 flex flex-col gap-6 sm:gap-8', className)}>
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+            {onBack && (
+              <RubberKey onClick={onBack} className="h-11 sm:h-12 px-3 sm:px-4 text-base" aria-label={`Back: ${backLabel.toLowerCase()}`}>
+                <span aria-hidden="true">◂</span><span className="hidden sm:inline ml-2">{backLabel}</span>
+              </RubberKey>
+            )}
+            <h1 className="m-0 min-w-0"><BrassPlate className="text-base sm:text-xl xl:text-2xl px-5 sm:px-9 truncate">{title}</BrassPlate></h1>
+          </div>
+          {right && <div className="flex flex-wrap items-center gap-4 sm:gap-6">{right}</div>}
+        </header>
+        {children}
+      </div>
+    </div>
+  );
+}

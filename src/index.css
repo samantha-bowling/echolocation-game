@@ -478,7 +478,97 @@
     color: #fff6e4;
     text-shadow: 0 0 10px rgba(255, 210, 140, 0.9);
   }
+
+  /* Lever switch plate and bat */
+  .sonar-throw {
+    background: radial-gradient(circle at 50% 50%, #1a1b1a 30%, #3f433f 32%, #8a8e8a 60%, #4a4e4a 100%);
+    box-shadow: 0 3px 5px rgba(0, 0, 0, 0.6);
+  }
+  .sonar-throw-bat {
+    background: linear-gradient(90deg, #9a9e9a, #f2f4f2 45%, #7a7e7a);
+    box-shadow: 0 2px 3px rgba(0, 0, 0, 0.6);
+    transition: top var(--motion-smooth) ease;
+  }
+
+  /* Round indicator lamps */
+  .sonar-lamp {
+    display: inline-block;
+    flex: none;
+    border-radius: 9999px;
+    box-shadow: 0 0 0 3px #3b3f3c, 0 0 0 4px #121412, 0 2px 3px 3px rgba(0, 0, 0, 0.5);
+  }
+  .sonar-lamp-off { background: radial-gradient(circle at 35% 30%, #555, #262826 60%, #151615); }
+  .sonar-lamp-green { background: radial-gradient(circle at 35% 30%, #e6ffe9, #4cd46a 40%, #167a2c); box-shadow: 0 0 0 3px #3b3f3c, 0 0 0 4px #121412, 0 0 12px 2px rgba(76, 212, 106, 0.7); }
+  .sonar-lamp-amber { background: radial-gradient(circle at 35% 30%, #fff6dc, #ffb43a 40%, #a0600c); box-shadow: 0 0 0 3px #3b3f3c, 0 0 0 4px #121412, 0 0 12px 2px rgba(255, 180, 58, 0.7); }
+  .sonar-lamp-red { background: radial-gradient(circle at 35% 30%, #ffe6df, #ff5a3a 40%, #8c1a08); box-shadow: 0 0 0 3px #3b3f3c, 0 0 0 4px #121412, 0 0 12px 2px rgba(255, 90, 58, 0.7); }
+
+  /* Rubber stamp on paper */
+  .sonar-stamp-mark {
+    display: inline-block;
+    border: 3px solid currentColor;
+    padding: 1px 12px;
+    font-family: 'Stardos Stencil', serif;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    line-height: 1.2;
+    mix-blend-mode: multiply;
+    filter: url(#sonar-stamp);
+  }
+
+  /* Manila mission folder */
+  .sonar-folder {
+    background: linear-gradient(170deg, #c9a86a, #a88848);
+    box-shadow: inset 0 0 0 1px rgba(60, 40, 10, 0.3);
+    color: #3a2a12;
+  }
+  .sonar-folder-tab {
+    background: #c9a86a;
+    box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.6);
+    color: #3a2a12;
+  }
+
+  /* Clipboard board behind briefing sheets */
+  .sonar-clipboard {
+    background: linear-gradient(160deg, #6b4a2b 0%, #4a311b 60%, #3a2615 100%);
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 220, 170, 0.2);
+  }
+  .sonar-clip {
+    background: linear-gradient(180deg, #c9ccc6 0%, #8a8e8a 50%, #5a5e5a 100%);
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  }
+
+  /* Ruled logbook paper */
+  .sonar-ruled {
+    background-image: repeating-linear-gradient(180deg, transparent 0 31px, rgba(44, 61, 138, 0.18) 31px 32px), url('/textures/paper.webp');
+    background-color: #efe8d5;
+    background-size: auto, cover;
+  }
+
+  /* Idle sonar rings on the menu scope */
+  .sonar-ping-ring {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 120%;
+    aspect-ratio: 1;
+    border-radius: 9999px;
+    border: 1.5px solid rgb(var(--sonar-phosphor) / 0.5);
+    transform: translate(-50%, -50%) scale(0.05);
+    opacity: 0;
+    animation: sonar-ping-ring 6s ease-out infinite;
+  }
 }
+
+@keyframes sonar-ping-ring {
+  0% { transform: translate(-50%, -50%) scale(0.05); opacity: 0.9; }
+  70% { opacity: 0.12; }
+  100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sonar-ping-ring { animation: none; opacity: 0.25; transform: translate(-50%, -50%) scale(var(--ring-still, 0.5)); }
+}
+[data-reduce-motion="true"] .sonar-ping-ring { animation: none; opacity: 0.25; transform: translate(-50%, -50%) scale(var(--ring-still, 0.5)); }
+
 
 @keyframes sonar-roll {
   0% { transform: translateY(-100%); }

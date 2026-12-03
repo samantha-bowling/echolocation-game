@@ -1,274 +1,216 @@
-import { Link } from 'react-router-dom';
-import { Play, Wand2, Settings, Heart, Headphones, GraduationCap } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { useState, useEffect } from 'react';
-import { isTutorialCompleted } from '@/lib/game/tutorial';
-import { ClassicModeDialog } from '@/components/ClassicModeDialog';
-import { WelcomeModal } from '@/components/WelcomeModal';
-import { isCheatActive } from '@/lib/game/cheats';
-import { cn } from '@/lib/utils';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTheme } from 'next-themes';
+import { isTutorialCompleted } from '@/lib/game/tutorial';
+import { getChapterConfig } from '@/lib/game/chapters';
+import { getDifficultyPreference, setDifficultyPreference } from '@/lib/game/chapterStats';
+import { isCheatActive } from '@/lib/game/cheats';
+import { WelcomeModal } from '@/components/WelcomeModal';
+import {
+  BezelFrame, BrassPlate, ConsoleModule, DymoLabel, LitButton, OdometerDigits, RubberKey,
+  SonarFilterDefs, StatusLamp, TapeLabel, ThrowSwitch,
+} from '@/components/sonar/ConsoleParts';
+import { cn } from '@/lib/utils';
 
 const WELCOME_SEEN_KEY = 'echo_welcome_seen';
-// Typewriter reveal for the whiskers ASCII art
-const ENABLE_TYPEWRITER = true;
+const PROGRESS_KEY = 'echo_classic_progress';
+const RESET_KEY = 'echo_reset_classic';
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+interface SavedRun {
+  level: number;
+  chapter: number;
+}
+
+function loadSavedRun(): SavedRun | null {
+  try {
+    const saved = localStorage.getItem(PROGRESS_KEY);
+    if (!saved) return null;
+    const { level, chapter } = JSON.parse(saved);
+    return typeof level === 'number' && level >= 1 ? { level, chapter: chapter || Math.floor((level - 1) / 10) + 1 } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The menu's CRT: idle sonar rings behind the wordmark (or the WHISKERS art). */
+function MenuScope({ whiskers }: { whiskers: string | null }) {
+  return (
+    <div className="sonar-scope relative overflow-hidden rounded-[18px] w-full aspect-[5/4] lg:aspect-auto lg:h-full">
+      {!whiskers && [0, 1, 2].map(i => (
+        <span key={i} aria-hidden="true" className="sonar-ping-ring" style={{ animationDelay: `${i * 2}s`, ['--ring-still' as string]: `${0.25 + i * 0.25}` }} />
+      ))}
+      {!whiskers && (
+        <span aria-hidden="true" className="absolute left-1/2 top-1/2 w-2 h-2 -ml-1 -mt-1 rounded-full bg-[#C8FFD6]" style={{ boxShadow: '0 0 12px 4px rgb(var(--sonar-phosphor) / 0.8)' }} />
+      )}
+      {whiskers && (
+        <pre aria-hidden="true" className="absolute inset-0 m-0 flex items-center justify-center font-label text-[2px] sm:text-[3px] lg:text-[4px] leading-[1.1] sonar-phosphor-text opacity-70 select-none whitespace-pre overflow-hidden">
+          {whiskers}
+        </pre>
+      )}
+      <div className="absolute inset-x-0 bottom-[11%] flex flex-col items-center gap-1 px-4 text-center">
+        <span className="font-crt sonar-phosphor-text leading-none text-[clamp(40px,9vw,96px)] lg:text-[clamp(64px,6.4vw,96px)]">echo)))location</span>
+        <span className="font-crt sonar-phosphor-text opacity-80 tracking-[0.28em] text-sm sm:text-lg lg:text-xl">FIND WHAT YOU CAN'T SEE</span>
+      </div>
+      <div aria-hidden="true" className="sonar-scanlines absolute inset-0 pointer-events-none" />
+      <div aria-hidden="true" className="sonar-rollband absolute inset-x-0 top-0 pointer-events-none" />
+      <div aria-hidden="true" className="sonar-glass absolute inset-0 opacity-50 mix-blend-screen pointer-events-none" />
+    </div>
+  );
+}
 
 export function MainMenu() {
+  const navigate = useNavigate();
   const { resolvedTheme } = useTheme();
-  const [hasSave, setHasSave] = useState(false);
-  const [saveDetails, setSaveDetails] = useState<{
-    level: number;
-    chapter: number;
-  } | null>(null);
-  const [tutorialCompleted, setTutorialCompleted] = useState(true);
-  const [showClassicDialog, setShowClassicDialog] = useState(false);
-  const [whiskersActive, setWhiskersActive] = useState(false);
-  const [showWhiskers, setShowWhiskers] = useState(false);
-  const [renderedLines, setRenderedLines] = useState(0);
-  const [showWelcome, setShowWelcome] = useState(() => {
-    return localStorage.getItem(WELCOME_SEEN_KEY) !== 'true';
-  });
+  const [savedRun] = useState(loadSavedRun);
+  const [difficulty, setDifficulty] = useState<'normal' | 'challenge'>(getDifficultyPreference);
+  const [tutorialDone] = useState(isTutorialCompleted);
+  const [showWelcome, setShowWelcome] = useState(() => localStorage.getItem(WELCOME_SEEN_KEY) !== 'true');
+  const [whiskersActive, setWhiskersActive] = useState(() => isCheatActive('WHISKERS'));
+  const [showWhiskers, setShowWhiskers] = useState(whiskersActive);
+  const [whiskersArt, setWhiskersArt] = useState('');
 
-  const handleNewRun = () => {
-    localStorage.setItem('echo_reset_classic', 'true');
-  };
-
-  const handleWelcomeComplete = () => {
-    localStorage.setItem(WELCOME_SEEN_KEY, 'true');
-    setShowWelcome(false);
-  };
+  // The WHISKERS cheat can be toggled from Settings in another tab
   useEffect(() => {
-    // Check tutorial status
-    setTutorialCompleted(isTutorialCompleted());
-
-    // Check localStorage for existing save (temporary until Supabase is connected)
-    const savedProgress = localStorage.getItem('echo_classic_progress');
-    if (savedProgress) {
-      try {
-        const progress = JSON.parse(savedProgress);
-        if (progress.level > 1) {
-          setHasSave(true);
-          setSaveDetails({
-            level: progress.level,
-            chapter: progress.chapter
-          });
-        }
-      } catch {
-        setHasSave(false);
-      }
-    }
-
-    // Check WHISKERS cheat status
-    const isActive = isCheatActive('WHISKERS');
-    setWhiskersActive(isActive);
-    if (isActive) {
-      setShowWhiskers(true);
-    }
-  }, []);
-
-  // Listen for storage changes (cheat toggle in Settings)
-  useEffect(() => {
-    const handleStorageChange = (e: StorageEvent) => {
+    const onStorage = (e: StorageEvent) => {
       if (e.key === 'echo_cheat_whiskers') {
-        const isActive = e.newValue === 'true';
-        setWhiskersActive(isActive);
-        if (isActive) {
-          setShowWhiskers(true);
-          setRenderedLines(0); // Reset animation
-        } else {
-          setShowWhiskers(false);
-        }
+        const active = e.newValue === 'true';
+        setWhiskersActive(active);
+        setShowWhiskers(active);
       }
     };
-    
-    window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  // Store ASCII art content
-  const [whiskersAscii, setWhiskersAscii] = useState('');
-
-  // Load ASCII art on mount and when theme changes
   useEffect(() => {
-    const filename = resolvedTheme === 'light' ? '/whiskers.txt' : '/whiskers-invert.txt';
-    fetch(filename)
+    if (!whiskersActive) return;
+    fetch(resolvedTheme === 'light' ? '/whiskers.txt' : '/whiskers-invert.txt')
       .then(res => res.text())
-      .then(text => setWhiskersAscii(text))
-      .catch(() => setWhiskersAscii(''));
-  }, [resolvedTheme]);
+      .then(setWhiskersArt)
+      .catch(() => setWhiskersArt(''));
+  }, [whiskersActive, resolvedTheme]);
 
-  // Implement line-by-line animation
-  const LINES_PER_FRAME = 3;
-  const FRAME_DELAY = 50;
+  const changeDifficulty = (next: 'normal' | 'challenge') => {
+    setDifficulty(next);
+    setDifficultyPreference(next);
+  };
 
-  useEffect(() => {
-    if (!showWhiskers || !whiskersActive || !whiskersAscii) {
-      setRenderedLines(0);
-      return;
-    }
-    
-    if (!ENABLE_TYPEWRITER) {
-      setRenderedLines(165);
-      return;
-    }
-    
-    // Reset animation when showing
-    setRenderedLines(0);
-    
-    const lines = whiskersAscii.split('\n');
-    const totalLines = lines.length;
-    let currentLine = 0;
-    
-    const interval = setInterval(() => {
-      currentLine += LINES_PER_FRAME;
-      
-      if (currentLine >= totalLines) {
-        setRenderedLines(totalLines);
-        clearInterval(interval);
-      } else {
-        setRenderedLines(currentLine);
-      }
-    }, FRAME_DELAY);
-    
-    return () => clearInterval(interval);
-  }, [showWhiskers, whiskersActive, whiskersAscii]);
-  return <div className={cn(
-    "min-h-screen flex flex-col items-center justify-center p-6 relative overflow-hidden",
-    whiskersActive && showWhiskers ? "" : "echo-dots"
-  )}>
-      {whiskersActive && showWhiskers && whiskersAscii && (
-        <div 
-          className="fixed inset-0 z-0 flex items-center justify-center p-4 bg-background cursor-pointer overflow-hidden"
-          onClick={() => setShowWhiskers(false)}
-        >
-          <pre className="font-mono text-[3px] sm:text-[4px] md:text-[5px] lg:text-[6px] leading-[1.1] text-muted-foreground/40 select-none whitespace-pre max-w-full overflow-hidden">
-            {whiskersAscii.split('\n').slice(0, renderedLines).join('\n')}
-          </pre>
-        </div>
-      )}
-      <div className="max-w-2xl w-full space-y-12 animate-fade-in relative z-10">
-        {/* Logo */}
-        <div className="text-center space-y-4">
-          <h1 className="text-display font-display tracking-tight">
-            echo<span className="text-primary">)))</span>location
+  const hasRun = !!savedRun && savedRun.level > 1;
+  const runChapter = hasRun ? savedRun!.chapter : 1;
+  const runLevel = hasRun ? ((savedRun!.level - 1) % 10) + 1 : 1;
+  const runName = getChapterConfig(runChapter).name.toUpperCase();
+
+  const dive = () => navigate('/classic');
+  const newRun = () => {
+    localStorage.setItem(RESET_KEY, 'true');
+    navigate('/classic');
+  };
+
+  return (
+    <div className="sonar-console min-h-screen relative overflow-x-hidden">
+      <SonarFilterDefs />
+      <main className="mx-auto w-full max-w-[1320px] px-4 sm:px-8 py-5 sm:py-8 flex flex-col gap-6 lg:gap-8 lg:min-h-screen">
+        <header className="flex items-center justify-between gap-4">
+          <h1 className="m-0">
+            <BrassPlate className="text-sm sm:text-xl xl:text-2xl px-4 sm:px-9">
+              <span className="sr-only">echo)))location · </span>
+              <span aria-hidden="true" className="hidden sm:inline">ECHO)))LOCATION · </span>LOCATOR MK I
+            </BrassPlate>
           </h1>
-          <p className="text-muted-foreground text-small">
-            Find the hidden target using only sound
-          </p>
-        </div>
-
-        {/* Headphones Banner */}
-        <div className={cn(
-          "flat-card",
-          whiskersActive && showWhiskers
-            ? "!bg-transparent border-2 !border-accent/40"
-            : "bg-accent/30 border-accent/30 backdrop-blur-sm"
-        )}>
-          <div className="flex items-center justify-center gap-3 text-foreground">
-            <Headphones className="w-5 h-5 text-foreground/70" />
-            <p className="text-small font-medium">Headphones recommended for best experience</p>
-          </div>
-        </div>
-
-
-        {/* Main Actions */}
-        <div className="space-y-8">
-          <Button 
-            size="lg" 
-            className={cn(
-              "w-full h-14 text-base font-semibold hover-lift",
-              whiskersActive && showWhiskers 
-                ? "!bg-transparent border-2 !border-primary/40 text-foreground hover:!border-primary/60 hover:!bg-primary/5"
-                : "text-primary-foreground"
-            )}
-            onClick={() => setShowClassicDialog(true)}
+          <button
+            type="button"
+            onClick={() => navigate('/settings')}
+            className="flex items-center gap-3 bg-transparent border-0 p-0 cursor-pointer"
+            aria-label="Headphones recommended. Open the headphone check in settings"
           >
-            <Play className="w-5 h-5 mr-2" />
-            Classic Mode
-          </Button>
+            <StatusLamp color="amber" size={16} />
+            <DymoLabel className="text-[11px] sm:text-[13px]"><span className="sm:hidden">HEADPHONES</span><span className="hidden sm:inline">HEADPHONES RECOMMENDED</span></DymoLabel>
+          </button>
+        </header>
 
-          <Link to="/custom" className="block">
-            <Button 
-              variant="outline" 
-              size="lg" 
-              className={cn(
-                "w-full h-14 text-base font-semibold border-2 hover-lift",
-                whiskersActive && showWhiskers && "!bg-transparent !border-foreground/40 text-foreground hover:!border-foreground/60 hover:!bg-foreground/5"
+        <div className="flex flex-col lg:flex-row gap-6 lg:gap-11 lg:flex-1 lg:min-h-0">
+          <BezelFrame padding={18} className="lg:flex-[1.35] lg:min-h-[520px]">
+            <MenuScope whiskers={whiskersActive && showWhiskers && whiskersArt ? whiskersArt : null} />
+          </BezelFrame>
+
+          <div className="flex flex-col gap-6 lg:flex-1 min-w-0">
+            <ConsoleModule className="gap-4 sm:gap-5 px-4 sm:px-6 py-5">
+              <div className="flex items-center justify-between gap-4">
+                <DymoLabel>CAMPAIGN</DymoLabel>
+                <ThrowSwitch
+                  label="Difficulty"
+                  value={difficulty}
+                  up={{ value: 'normal', label: 'NORMAL' }}
+                  down={{ value: 'challenge', label: 'CHALLENGE' }}
+                  onChange={changeDifficulty}
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+                <TapeLabel className="text-base sm:text-xl">MSN {pad2(runChapter)} · {runName}</TapeLabel>
+                <div className="flex items-center gap-2">
+                  <span className="font-label text-xs tracking-[0.16em]">LVL</span>
+                  <OdometerDigits value={pad2(runLevel)} label={`Level ${runLevel} of 10`} />
+                  <span className="font-typewriter text-base text-sonar-dim">OF 10</span>
+                </div>
+              </div>
+              <p className="m-0 font-typewriter text-sm text-sonar-dim">
+                {difficulty === 'normal'
+                  ? 'No clock. Land on the contact; a B clears a level.'
+                  : 'The clock counts: under 20s earns up to +150. Kit (boons) from Mission 2.'}
+              </p>
+              <div className="flex flex-col sm:flex-row sm:items-end gap-5">
+                <LitButton color="green" width="100%" height={96} className="sm:flex-1 text-[40px]" onClick={dive}>
+                  <span>DIVE</span>
+                  <span className="text-[15px] tracking-[0.22em] mt-1">{hasRun ? `RESUME LVL ${pad2(runLevel)}` : 'START MSN 01'}</span>
+                </LitButton>
+                <div className="grid grid-cols-2 sm:flex sm:flex-col gap-4 px-1 pb-1">
+                  {hasRun && <RubberKey className="h-14 sm:w-44" onClick={newRun}>NEW RUN</RubberKey>}
+                  <RubberKey className={cn('h-14 sm:w-44', !hasRun && 'col-span-2')} onClick={() => navigate('/chapters')}>CHAPTERS</RubberKey>
+                </div>
+              </div>
+            </ConsoleModule>
+
+            <nav aria-label="More" className="grid grid-cols-2 gap-5 px-1">
+              <MenuKey label="CUSTOM" sub="BUILD A DIVE" onClick={() => navigate('/custom')} />
+              <MenuKey label="TRAINING" sub={tutorialDone ? 'HOW TO LISTEN' : 'START HERE'} highlight={!tutorialDone} onClick={() => navigate('/tutorial')} />
+              <MenuKey label="LOGBOOK" sub="STATS · GRADES" onClick={() => navigate('/logbook')} />
+              <MenuKey label="SETTINGS" sub="AUDIO · ACCESS" onClick={() => navigate('/settings')} />
+            </nav>
+
+            <footer className="mt-auto flex flex-wrap items-center justify-between gap-3 font-label text-xs tracking-[0.12em] text-sonar-dim">
+              <button type="button" onClick={() => navigate('/credits')} className="bg-transparent border-0 p-0 tracking-[0.12em] text-sonar-dim hover:text-sonar-text cursor-pointer">CREDITS</button>
+              {whiskersActive && (
+                <button type="button" onClick={() => setShowWhiskers(v => !v)} className="bg-transparent border-0 p-0 tracking-[0.12em] text-sonar-dim hover:text-sonar-text cursor-pointer">
+                  {showWhiskers ? 'HIDE' : 'SHOW'} WHISKERS
+                </button>
               )}
-            >
-              <Wand2 className="w-5 h-5 mr-2" />
-              Custom Mode
-            </Button>
-          </Link>
-
-          {/* How to Play Link */}
-          <Link to="/tutorial" className="block">
-            <button className={cn(
-              "ghost-button w-full h-12",
-              whiskersActive && showWhiskers && "!bg-transparent border-2 !border-muted-foreground/30 text-foreground hover:!border-muted-foreground/50 hover:!bg-muted/5"
-            )}>
-              <GraduationCap className="w-4 h-4 mr-2" />
-              How to Play
-            </button>
-          </Link>
-        </div>
-
-        {/* Secondary Actions */}
-        <div className="flex gap-4">
-          <Link to="/settings" className="flex-1">
-            <button className={cn(
-              "ghost-button w-full",
-              whiskersActive && showWhiskers && "!bg-transparent border-2 !border-muted-foreground/30 text-foreground hover:!border-muted-foreground/50 hover:!bg-muted/5"
-            )}>
-              <Settings className="w-4 h-4 mr-2" />
-              Settings
-            </button>
-          </Link>
-          
-          <Link to="/credits" className="flex-1">
-            <button className={cn(
-              "ghost-button w-full",
-              whiskersActive && showWhiskers && "!bg-transparent border-2 !border-muted-foreground/30 text-foreground hover:!border-muted-foreground/50 hover:!bg-muted/5"
-            )}>
-              <Heart className="w-4 h-4 mr-2" />
-              Credits
-            </button>
-          </Link>
-        </div>
-
-        {/* Whiskers Toggle */}
-        {whiskersActive && (
-          <div className="flex justify-center">
-            <button
-              onClick={() => setShowWhiskers(!showWhiskers)}
-              className={cn(
-                "ghost-button text-xs px-3 py-1.5",
-                showWhiskers && "!bg-transparent border-2 !border-muted-foreground/30 text-foreground hover:!border-muted-foreground/50 hover:!bg-muted/5"
-              )}
-            >
-              {showWhiskers ? 'Hide' : 'Show'} Whiskers
-            </button>
+              <span>BEST WITH HEADPHONES ON A DESKTOP</span>
+            </footer>
           </div>
-        )}
+        </div>
+      </main>
 
-        {/* Footer */}
-        
-      </div>
-
-      {/* Welcome Modal */}
       <WelcomeModal
         open={showWelcome}
         onOpenChange={setShowWelcome}
-        onComplete={handleWelcomeComplete}
+        onComplete={() => {
+          localStorage.setItem(WELCOME_SEEN_KEY, 'true');
+          setShowWelcome(false);
+        }}
       />
+    </div>
+  );
+}
 
-      {/* Classic Mode Dialog */}
-      <ClassicModeDialog
-        open={showClassicDialog}
-        onOpenChange={setShowClassicDialog}
-        hasSave={hasSave}
-        saveDetails={saveDetails}
-        onNewRun={handleNewRun}
-      />
-    </div>;
+function MenuKey({ label, sub, onClick, highlight }: { label: string; sub: string; onClick: () => void; highlight?: boolean }) {
+  return (
+    <RubberKey onClick={onClick} className="h-16 !justify-start px-5 text-left">
+      <span className="flex flex-col items-start gap-0.5">
+        <span className="text-lg sm:text-xl">{label}</span>
+        <span className={cn('font-label font-normal text-[11px] sm:text-xs tracking-[0.06em]', highlight ? 'text-sonar-amber' : 'text-sonar-dim')}>{sub}</span>
+      </span>
+    </RubberKey>
+  );
 }
