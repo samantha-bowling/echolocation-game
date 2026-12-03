@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { ArrowRight, ArrowLeft, Headphones, GraduationCap, Play, Wand2 } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { ConsoleSheet } from '@/components/sonar/ConsoleSheet';
+import { LitButton, PaperSheet, RubberKey, Stamp, StatusLamp } from '@/components/sonar/ConsoleParts';
 
 interface WelcomeModalProps {
   open: boolean;
@@ -11,191 +9,92 @@ interface WelcomeModalProps {
   onComplete: () => void;
 }
 
+const SHEETS = 3;
+
+/** First-visit orientation: three typed sheets on a clipboard. */
 export function WelcomeModal({ open, onOpenChange, onComplete }: WelcomeModalProps) {
-  const [currentStep, setCurrentStep] = useState(0);
+  const [sheet, setSheet] = useState(0);
   const navigate = useNavigate();
 
-  const handleNext = () => {
-    if (currentStep < 2) {
-      setCurrentStep(currentStep + 1);
-    }
-  };
-
-  const handleBack = () => {
-    if (currentStep > 0) {
-      setCurrentStep(currentStep - 1);
-    }
-  };
-
-  const handleSkip = () => {
+  const finish = (to?: string) => {
     onComplete();
     onOpenChange(false);
-  };
-
-  const handleStartTutorial = () => {
-    onComplete();
-    onOpenChange(false);
-    navigate('/tutorial');
-  };
-
-  const handleStartClassic = () => {
-    onComplete();
-    onOpenChange(false);
-    // The ClassicModeDialog will open from MainMenu
-  };
-
-  const handleStartCustom = () => {
-    onComplete();
-    onOpenChange(false);
-    navigate('/custom');
+    if (to) navigate(to);
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px] p-0 overflow-hidden" hideClose>
-        <DialogTitle className="sr-only">Welcome to echo)))location</DialogTitle>
-        {/* Content Area */}
-        <div className="flex flex-col p-6 pb-4 min-h-[280px]">
-          {currentStep === 0 && (
-            <div className="flex-1 flex flex-col items-center justify-center text-center space-y-6">
-              <div className="space-y-3">
-                <h2 className="text-2xl font-display font-bold">
-                  A game about finding what you can't see
-                </h2>
-                <p className="text-muted-foreground leading-relaxed">
-                  Using binaural 3D audio and careful listening, you'll hunt invisible targets through sound alone—sending pings, hearing echoes, and trusting your ears over your eyes.
-                </p>
-              </div>
+    <ConsoleSheet
+      open={open}
+      onOpenChange={(next) => { if (!next) finish(); else onOpenChange(next); }}
+      title="Welcome to echo)))location"
+      description={`Orientation sheet ${sheet + 1} of ${SHEETS}`}
+      className="max-w-[660px]"
+    >
+      <div className="sonar-clipboard relative rounded-[14px] px-3 pt-12 pb-3 sm:px-7 sm:pt-14 sm:pb-7">
+        <span aria-hidden="true" className="sonar-clip absolute left-1/2 -top-3 w-40 sm:w-48 h-14 -ml-20 sm:-ml-24 rounded-[10px_10px_20px_20px]" />
+        <PaperSheet className="px-6 py-8 sm:px-10 sm:py-10 text-[17px] leading-7 min-h-[560px] flex flex-col" aria-label="Orientation">
+          <Stamp className="absolute right-5 top-5 sm:right-8 sm:top-8 text-base sm:text-lg" rotate={8}>NEW CREW</Stamp>
+          <div className="text-[13px] tracking-[0.2em] pr-28 sm:pr-0" style={{ filter: 'url(#sonar-ink)' }}>ORIENTATION · SHEET {sheet + 1} OF {SHEETS}</div>
+
+          {sheet === 0 && (
+            <div style={{ filter: 'url(#sonar-ink)' }}>
+              <h2 className="mt-2 mb-0 font-stencil font-bold text-[34px] sm:text-[44px] leading-[1.05] pr-16">A GAME ABOUT FINDING WHAT YOU CAN'T SEE</h2>
+              <p className="mt-6 mb-0">The scope is dark. Somewhere on it is a contact you won't see until you've found it.</p>
+              <ol className="mt-5 mb-0 pl-0 list-none grid grid-cols-[32px_minmax(0,1fr)] gap-y-2.5">
+                <li className="contents"><span>1.</span><span>Click the scope to send a ping from that spot.</span></li>
+                <li className="contents"><span>2.</span><span>The echo comes back from the contact's direction. Closer means sooner and louder.</span></li>
+                <li className="contents"><span>3.</span><span>Ping again from your best guess, then mark the contact.</span></li>
+              </ol>
             </div>
           )}
 
-          {currentStep === 1 && (
-            <div className="flex-1 flex flex-col items-center justify-center text-center space-y-6">
-              <div className="w-16 h-16 rounded-full bg-accent/20 flex items-center justify-center">
-                <Headphones className="w-8 h-8 text-accent" />
-              </div>
-              <div className="space-y-3">
-                <h2 className="text-2xl font-display font-bold">
-                  Best with headphones
-                </h2>
-                <p className="text-muted-foreground leading-relaxed">
-                  This game uses spatial audio to create a 3D soundscape. For the best experience, use headphones and find a quiet space.
-                </p>
-              </div>
+          {sheet === 1 && (
+            <div style={{ filter: 'url(#sonar-ink)' }}>
+              <h2 className="mt-2 mb-0 font-stencil font-bold text-[34px] sm:text-[44px] leading-[1.05] pr-16">HEADPHONES ON</h2>
+              <p className="mt-6 mb-0">Every echo is placed in 3D around you: left or right, above or below, near or far. Speakers flatten most of that.</p>
+              <p className="mt-4 mb-0">Plug in, find somewhere quiet, and set the volume so a far echo is still easy to hear.</p>
+              <p className="mt-4 mb-0">If left and right ever sound swapped, the headphone check in Settings will tell you.</p>
             </div>
           )}
 
-          {currentStep === 2 && (
-            <div className="flex-1 flex flex-col items-center justify-center space-y-6">
-              <div className="text-center space-y-3">
-                <h2 className="text-2xl font-display font-bold">
-                  Ready to begin?
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  We recommend starting with the tutorial
-                </p>
+          {sheet === 2 && (
+            <div>
+              <div style={{ filter: 'url(#sonar-ink)' }}>
+                <h2 className="mt-2 mb-0 font-stencil font-bold text-[34px] sm:text-[44px] leading-[1.05] pr-16">WHERE TO START</h2>
+                <p className="mt-6 mb-0">Training walks you through one dive with every control explained. It takes about two minutes.</p>
               </div>
-              
-              <div className="w-full space-y-3">
-                <Button
-                  onClick={handleStartTutorial}
-                  size="lg"
-                  className="w-full h-12 text-base font-semibold group"
-                >
-                  <GraduationCap className="w-5 h-5 mr-2" />
-                  Start with Tutorial
-                  <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-background/20">
-                    Recommended
-                  </span>
-                </Button>
-
-                <div className="flex gap-2">
-                  <Button
-                    onClick={handleStartClassic}
-                    variant="outline"
-                    size="lg"
-                    className="flex-1 h-10 text-sm"
-                  >
-                    <Play className="w-4 h-4 mr-2" />
-                    Classic Mode
-                  </Button>
-                  <Button
-                    onClick={handleStartCustom}
-                    variant="outline"
-                    size="lg"
-                    className="flex-1 h-10 text-sm"
-                  >
-                    <Wand2 className="w-4 h-4 mr-2" />
-                    Custom Mode
-                  </Button>
+              <div className="mt-6 flex flex-col items-start gap-5">
+                <LitButton color="green" width={280} height={70} className="text-2xl" onClick={() => finish('/tutorial')}>
+                  <span>TRAINING</span>
+                  <span className="text-[12px] tracking-[0.22em] mt-1">RECOMMENDED</span>
+                </LitButton>
+                <div className="flex flex-wrap gap-5 px-1">
+                  <RubberKey onClick={() => finish()}>CAMPAIGN</RubberKey>
+                  <RubberKey onClick={() => finish('/custom')}>CUSTOM</RubberKey>
                 </div>
               </div>
             </div>
           )}
-        </div>
 
-        {/* Navigation Footer */}
-        <div className="shrink-0 border-t border-border px-6 py-4 flex items-center justify-between bg-muted/30">
-          {/* Left: Skip or Back */}
-          <div className="w-24">
-            {currentStep === 0 ? (
-              <button
-                onClick={handleSkip}
-                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-              >
-                Skip for now
-              </button>
-            ) : (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleBack}
-                className="h-8"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </Button>
-            )}
-          </div>
+          <span className="font-marker text-xl text-[#2C3D8A]/85 -rotate-3 mt-auto pt-6 self-start" aria-hidden="true">
+            {sheet === 1 ? 'seriously, headphones.' : 'headphones on. it matters.'}
+          </span>
 
-          {/* Center: Step Indicators */}
-          <div className="flex gap-2">
-            {[0, 1, 2].map((step) => (
-              <button
-                key={step}
-                onClick={() => setCurrentStep(step)}
-                className={cn(
-                  "w-2 h-2 rounded-full transition-all duration-200",
-                  step === currentStep
-                    ? "bg-primary w-6"
-                    : "bg-muted-foreground/30 hover:bg-muted-foreground/50"
-                )}
-                aria-label={`Go to step ${step + 1}`}
-              />
-            ))}
+          <div className="mt-5 flex items-center justify-between gap-4">
+            <span className="flex gap-2.5" role="img" aria-label={`Sheet ${sheet + 1} of ${SHEETS}`}>
+              {Array.from({ length: SHEETS }, (_, i) => <StatusLamp key={i} color={i === sheet ? 'amber' : 'off'} size={14} />)}
+            </span>
+            <span className="flex items-center gap-4">
+              {sheet === 0
+                ? <button type="button" onClick={() => finish()} className="bg-transparent border-0 p-0 font-typewriter text-base text-sonar-ink underline cursor-pointer">skip</button>
+                : <button type="button" onClick={() => setSheet(s => s - 1)} className="bg-transparent border-0 p-0 font-typewriter text-base text-sonar-ink underline cursor-pointer">back</button>}
+              {sheet < SHEETS - 1 && (
+                <LitButton color="green" width={140} height={52} className="text-xl" onClick={() => setSheet(s => s + 1)}>NEXT</LitButton>
+              )}
+            </span>
           </div>
-
-          {/* Right: Next */}
-          <div className="w-24 flex justify-end">
-            {currentStep < 2 ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleNext}
-                className="h-8"
-              >
-                <ArrowRight className="w-4 h-4" />
-              </Button>
-            ) : (
-              <button
-                onClick={handleSkip}
-                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-              >
-                Skip
-              </button>
-            )}
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+        </PaperSheet>
+      </div>
+    </ConsoleSheet>
   );
 }

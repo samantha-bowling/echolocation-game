@@ -2,7 +2,7 @@ import { useEffect, useState, lazy, Suspense } from 'react';
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { BrowserRouter, Routes, Route, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
@@ -14,8 +14,7 @@ const ChapterSelect = lazy(() => import("./pages/ChapterSelect"));
 const ClassicGame = lazy(() => import("./components/ClassicGame").then(m => ({ default: m.ClassicGame })));
 const CustomMode = lazy(() => import("./components/CustomMode").then(m => ({ default: m.CustomMode })));
 const CustomGame = lazy(() => import("./components/CustomGame").then(m => ({ default: m.CustomGame })));
-const CustomStats = lazy(() => import("./components/CustomStats").then(m => ({ default: m.CustomStats })));
-const ClassicStats = lazy(() => import("./components/ClassicStats").then(m => ({ default: m.ClassicStats })));
+const Logbook = lazy(() => import("./pages/Logbook"));
 const Settings = lazy(() => import("./components/Settings").then(m => ({ default: m.Settings })));
 const Credits = lazy(() => import("./components/Credits").then(m => ({ default: m.Credits })));
 import { migrateToIndexedDB } from "./lib/game/migrateToIndexedDB";
@@ -125,7 +124,8 @@ const App = () => {
                     </ErrorBoundary>
                   } 
                 />
-                <Route path="/classic-stats" element={<ClassicStats />} />
+                <Route path="/logbook" element={<Logbook />} />
+                <Route path="/classic-stats" element={<Navigate to="/logbook?tab=normal" replace />} />
                 <Route path="/custom" element={<CustomMode />} />
                 <Route 
                   path="/custom-game" 
@@ -135,7 +135,7 @@ const App = () => {
                     </ErrorBoundary>
                   } 
                 />
-                <Route path="/custom-stats" element={<CustomStats />} />
+                <Route path="/custom-stats" element={<Navigate to="/logbook?tab=custom" replace />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/credits" element={<Credits />} />
                 {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}

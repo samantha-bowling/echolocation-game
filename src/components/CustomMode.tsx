@@ -409,7 +409,7 @@ export function CustomMode() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => navigate('/custom-stats')}
+            onClick={() => navigate('/logbook?tab=custom')}
             className="hover-lift"
           >
             <BarChart3 className="w-4 h-4 mr-2" />
