@@ -25,43 +25,43 @@ export const TUTORIAL_STEPS: Record<TutorialStep, {
   action?: string;
 }> = {
   welcome: {
-    title: 'Welcome to echo)))location!',
-    description: 'Find hidden targets using only sound. Headphones recommended for the best experience.',
+    title: 'Welcome aboard',
+    description: 'One dive, every control explained. Somewhere on the scope is a contact you can only find by ear. Put your headphones on.',
     action: 'Start Tutorial',
   },
   'first-ping': {
-    title: 'Send Your First Ping',
-    description: 'Click anywhere on the canvas to send a ping. Listen carefully to the sound - it tells you how close you are to the target.',
+    title: 'Send your first ping',
+    description: 'Click anywhere on the scope to send a ping from that spot. The echo comes back from the contact: which way it is, and roughly how far.',
     action: 'Continue',
   },
   'interpret-sound': {
-    title: 'Reading Audio Cues 👂',
+    title: 'Reading the echo',
     description: 'Listen carefully! The game uses binaural 3D audio with HRTF to help you locate targets. Every cue is relative to where you pinged: LEFT/RIGHT tells you which side of your ping the target is on, PITCH tells you up or down (higher pitch = target ABOVE where you pinged, lower pitch = target BELOW), and VOLUME shows distance. With headphones, you can also sense depth and direction naturally.',
     action: 'Got it',
   },
   'audio-cues': {
-    title: 'Understanding 3D Audio 🎧',
-    description: 'Click each of the 8 demo pings to hear how different positions sound. The first 4 demonstrate isolated cues, while the corners show how LEFT/RIGHT (panning), VOLUME (distance), and PITCH (direction: higher = target above, lower = target below) combine to create 3D audio. Try the corners to hear combinations!',
+    title: 'Hearing in 3D',
+    description: 'Click each of the 8 practice pings to hear how different positions sound. The first 4 demonstrate isolated cues, while the corners show how LEFT/RIGHT (panning), VOLUME (distance), and PITCH (direction: higher = target above, lower = target below) combine to create 3D audio. Try the corners to hear combinations!',
     action: 'Continue',
   },
   'multiple-pings': {
-    title: 'Triangulate the Target',
-    description: 'You have 6 pings to find the target. Use them strategically to narrow down the location. After using most of your pings, a helpful hint may appear to guide you.',
+    title: 'Close in',
+    description: 'You have 6 pings. Ping from wherever you think the contact is: the closer you ping, the sharper the echo. After most of your pings, a hint may appear.',
     action: 'Continue',
   },
   'place-guess': {
-    title: 'Place Your Final Guess',
-    description: 'When you\'re confident about the target\'s location, click "Place Final Guess" below, then click on the canvas to mark where you think the target is.',
+    title: 'Mark the contact',
+    description: 'When you\'re confident, press PLACE GUESS, then click the scope where you think the contact is.',
     action: 'Continue',
   },
   scoring: {
-    title: 'Understanding Your Score',
+    title: 'Your score',
     description: 'Your score is about landing on the contact: up to 600 for accuracy, +200 for a hit and +100 more for a bullseye in its centre third. Leftover pings add only 30 each, so spend them. In Challenge mode, finishing under 20 seconds adds up to +150. Regular levels need a B (a guess just off the rim); level 10 of each chapter is a boss with fewer pings and a smaller contact, and you have to land on it.',
     action: 'Continue',
   },
   complete: {
-    title: 'You\'re Ready!',
-    description: 'You\'ve completed the tutorial. Now try the real game and see how well you can echolocate!',
+    title: 'Ready to dive',
+    description: 'Training complete. Mission 1 is waiting.',
     action: 'Start Game',
   },
 };

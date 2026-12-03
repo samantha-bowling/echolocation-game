@@ -17,7 +17,7 @@ export interface CustomRoundScore {
 }
 
 /** Score for the latest round, plus whether it met the win condition. */
-export type CustomRoundResult = ScoreResult & { hasWon: boolean; proximity: number };
+export type CustomRoundResult = ScoreResult & { hasWon: boolean; proximity: number; missDistance?: number };
 
 export interface CustomGameSession {
   config: CustomGameConfig;

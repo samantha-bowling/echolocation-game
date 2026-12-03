@@ -1,506 +1,235 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Volume2, Moon, Sun, Headphones, CheckCircle2, Code2, Settings as SettingsIcon, Palette, BookOpen, Sparkles, RotateCcw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Slider } from '@/components/ui/slider';
-import { Switch } from '@/components/ui/switch';
-import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
-import { audioEngine, AUDIO_THEMES } from '@/lib/audio/engine';
-import { CALIBRATION_TESTS, CALIBRATION_MAX_DISTANCE, type CalibrationTestType } from '@/lib/audio/calibration';
-import { useTheme } from 'next-themes';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { activateCheat, deactivateCheat, getActiveCheats } from '@/lib/game/cheats';
+import { audioEngine, AUDIO_THEMES } from '@/lib/audio/engine';
+import { CALIBRATION_TESTS, CALIBRATION_MAX_DISTANCE, type CalibrationStep } from '@/lib/audio/calibration';
+import { activateCheat, deactivateCheat, getActiveCheats, isCheatActive } from '@/lib/game/cheats';
+import { resetAllProgress } from '@/lib/game/scoringVersion';
+import { invalidateChapterStatsCache } from '@/lib/game/chapterStats';
+import { invalidateCustomStatsCache } from '@/lib/game/customStats';
 import { CheatReferenceDialog } from '@/components/CheatReferenceDialog';
+import { ConsoleModule, ConsolePage, DymoLabel, RubberKey, StatusLamp, ThrowSwitch } from '@/components/sonar/ConsoleParts';
+import { Knob } from '@/components/sonar/Knob';
+import { cn } from '@/lib/utils';
+
+const KONAMI = 'UP_UP_DOWN_DOWN_LEFT_RIGHT_LEFT_RIGHT_B_A_START';
+
+/** Every calibration step as its own key: LEFT, RIGHT, CLOSE, FAR... */
+const CHECKS: { key: string; step: CalibrationStep }[] = [
+  { key: 'LEFT', step: CALIBRATION_TESTS.leftRight[0] },
+  { key: 'RIGHT', step: CALIBRATION_TESTS.leftRight[1] },
+  { key: 'ABOVE', step: CALIBRATION_TESTS.pitch[0] },
+  { key: 'BELOW', step: CALIBRATION_TESTS.pitch[1] },
+  { key: 'CLOSE', step: CALIBRATION_TESTS.distance[0] },
+  { key: 'FAR', step: CALIBRATION_TESTS.distance[1] },
+  { key: 'UP-LEFT', step: CALIBRATION_TESTS.spatial3D[0] },
+  { key: 'DOWN-RIGHT', step: CALIBRATION_TESTS.spatial3D[1] },
+];
+
+const SHORTCUTS: [string, string][] = [['ESC', 'HOLD'], ['R', 'RETRY'], ['N', 'NEXT LEVEL'], ['H', 'HINT'], ['SPACE', 'CONTINUE']];
+
+/** Ship systems: audio, headphone check, display, codes and reset. */
 export function Settings() {
   const navigate = useNavigate();
-  const {
-    theme,
-    setTheme
-  } = useTheme();
-  const [volume, setVolume] = useState(() => {
-    const saved = localStorage.getItem('echo_volume');
-    return saved ? [parseInt(saved)] : [70];
-  });
-  const [audioTheme, setAudioTheme] = useState(() => {
-    return localStorage.getItem('echo_audio_theme') || 'sonar';
-  });
-  const [reduceMotion, setReduceMotion] = useState(() => {
-    const saved = localStorage.getItem('echo_reduce_motion');
-    return saved === 'true';
-  });
-  const [calibrationTests, setCalibrationTests] = useState({
-    leftRight: false,
-    distance: false,
-    pitch: false,
-    spatial3D: false
-  });
-  const [cheatCodeInput, setCheatCodeInput] = useState('');
+  const location = useLocation();
+  const returnTo = (location.state as { returnTo?: string } | null)?.returnTo;
+
+  const [volume, setVolume] = useState(() => Number(localStorage.getItem('echo_volume') ?? 70) || 0);
+  const [audioTheme, setAudioTheme] = useState(() => localStorage.getItem('echo_audio_theme') || 'sonar');
+  const [reduceMotion, setReduceMotion] = useState(() => localStorage.getItem('echo_reduce_motion') === 'true');
+  const [heard, setHeard] = useState<string[]>([]);
+  const [codeInput, setCodeInput] = useState('');
   const [activeCheats, setActiveCheats] = useState(getActiveCheats());
-  const [showCheatReference, setShowCheatReference] = useState(false);
+  const [showCodeBook, setShowCodeBook] = useState(false);
+  const [resetArmed, setResetArmed] = useState(false);
+
   useEffect(() => {
-    audioEngine.setVolume(volume[0] / 100);
-    localStorage.setItem('echo_volume', volume[0].toString());
+    audioEngine.setVolume(volume / 100);
+    localStorage.setItem('echo_volume', String(volume));
   }, [volume]);
+
   useEffect(() => {
     audioEngine.setTheme(audioTheme);
     localStorage.setItem('echo_audio_theme', audioTheme);
   }, [audioTheme]);
-  // Apply reduce motion setting to root element and trigger re-render
+
   useEffect(() => {
-    const applyReduceMotion = () => {
-      if (reduceMotion) {
-        document.documentElement.setAttribute('data-reduce-motion', 'true');
-      } else {
-        document.documentElement.removeAttribute('data-reduce-motion');
-      }
-    };
-    applyReduceMotion();
-    
-    // Dispatch a custom event to notify App.tsx if needed
-    window.dispatchEvent(new Event('storage'));
+    localStorage.setItem('echo_reduce_motion', String(reduceMotion));
+    if (reduceMotion) document.documentElement.setAttribute('data-reduce-motion', 'true');
+    else document.documentElement.removeAttribute('data-reduce-motion');
   }, [reduceMotion]);
-  const runCalibrationTest = (testType: CalibrationTestType) => {
+
+  const playCheck = (key: string, step: CalibrationStep) => {
     audioEngine.initialize();
-    for (const step of CALIBRATION_TESTS[testType]) {
-      setTimeout(() => {
-        audioEngine.playPing(step.from, step.to, CALIBRATION_MAX_DISTANCE);
-        toast.info(step.label);
-      }, step.delayMs);
-    }
-    setCalibrationTests(prev => ({
-      ...prev,
-      [testType]: true
-    }));
+    audioEngine.playPing(step.from, step.to, CALIBRATION_MAX_DISTANCE);
+    setHeard(prev => (prev.includes(key) ? prev : [...prev, key]));
   };
-  const handleCheatCodeSubmit = () => {
-    if (!cheatCodeInput.trim()) return;
-    const success = activateCheat(cheatCodeInput);
-    if (success) {
-      const normalizedCode = cheatCodeInput.toUpperCase().trim();
-      const isKonamiCode = normalizedCode === 'UP_UP_DOWN_DOWN_LEFT_RIGHT_LEFT_RIGHT_B_A_START';
-      
-      toast.success(`Cheat activated: ${cheatCodeInput}`, {
-        description: isKonamiCode 
-          ? 'Click "View All" to see all available cheats! 🕹️'
-          : 'Cheat code successfully activated! 🎮',
-        duration: 3000
+
+  const playAll = () => {
+    CHECKS.forEach(({ key, step }, i) => setTimeout(() => {
+      playCheck(key, step);
+      toast(key);
+    }, i * 1400));
+  };
+
+  const submitCode = () => {
+    const code = codeInput.trim();
+    if (!code) return;
+    if (activateCheat(code)) {
+      toast.success(`Code accepted: ${code.toUpperCase()}`, {
+        description: code.toUpperCase() === KONAMI ? 'The code book is open.' : undefined,
       });
-      setCheatCodeInput('');
+      setCodeInput('');
       setActiveCheats(getActiveCheats());
     } else {
-      toast.error('Invalid code', {
-        description: 'Check your spelling and try again',
-        duration: 2500
-      });
+      toast.error('Code not recognized', { description: 'Check the spelling and try again.' });
     }
   };
-  const handleDeactivateCheat = (code: string) => {
-    deactivateCheat(code);
-    setActiveCheats(getActiveCheats());
-    toast.info('Cheat deactivated', {
-      description: 'Chapter progression restored to normal'
-    });
+
+  const reset = () => {
+    if (!resetArmed) { setResetArmed(true); return; }
+    resetAllProgress();
+    invalidateChapterStatsCache();
+    invalidateCustomStatsCache();
+    setResetArmed(false);
+    toast.success('Logs wiped', { description: 'Campaign progress and the logbook are cleared.' });
   };
-  
-  const handleResetAudio = () => {
-    setVolume([70]);
-    setAudioTheme('sonar');
-    toast.success('Audio settings reset', {
-      description: 'Volume and theme restored to defaults'
-    });
-  };
-  
-  const handleResetAppearance = () => {
-    setTheme('dark');
-    setReduceMotion(false);
-    toast.success('Appearance settings reset', {
-      description: 'Theme and motion settings restored to defaults'
-    });
-  };
-  
-  const allTestsComplete = Object.values(calibrationTests).every(test => test);
-  return <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="border-b border-border p-4">
-        <div className="max-w-4xl mx-auto flex items-center justify-between">
-          <Button variant="ghost" size="sm" onClick={() => navigate('/')} className="hover-lift">
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Menu
-          </Button>
-          <h1 className="text-heading-2">Settings</h1>
-          <div className="w-20" />
-        </div>
-      </header>
 
-      {/* Settings */}
-      <div className="max-w-2xl mx-auto p-6 space-y-8 py-12">
-        {/* Audio */}
-        <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-heading-3 mb-2 flex items-center gap-2">
-                <Volume2 className="w-5 h-5" />
-                Audio
-              </h2>
-              <p className="text-small text-muted-foreground">
-                Configure volume and sound theme preferences
-              </p>
+  const themeIndex = Math.max(0, AUDIO_THEMES.findIndex(t => t.id === audioTheme));
+
+  return (
+    <ConsolePage title="SHIP SYSTEMS" onBack={() => navigate(returnTo ?? '/')} backLabel={returnTo ? 'BACK' : 'SURFACE'}>
+      <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_1fr] gap-6">
+        <ConsoleModule label="AUDIO" className="px-5 sm:px-7 py-6 gap-5">
+          <div className="flex flex-wrap items-center gap-x-8 gap-y-6">
+            <Knob label="Volume" value={volume} onChange={setVolume} valueText={String(Math.round(volume / 10))} size={120} />
+            <Knob
+              label="Theme"
+              value={themeIndex}
+              min={0}
+              max={AUDIO_THEMES.length - 1}
+              onChange={(i) => setAudioTheme(AUDIO_THEMES[i].id)}
+              valueText={AUDIO_THEMES[themeIndex]?.name.toUpperCase()}
+              size={96}
+              className="[&_.sonar-dymo]:hidden"
+            />
+            <div role="radiogroup" aria-label="Sound theme" className="flex flex-col gap-3">
+              {AUDIO_THEMES.map(t => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={audioTheme === t.id}
+                  onClick={() => { setAudioTheme(t.id); audioEngine.initialize(); audioEngine.playPreview(t.id); }}
+                  className="flex items-center gap-3 bg-transparent border-0 p-0 cursor-pointer text-left"
+                >
+                  <StatusLamp color={audioTheme === t.id ? 'green' : 'off'} size={13} />
+                  <span className="flex flex-col">
+                    <span className={cn('font-label text-sm tracking-[0.12em]', audioTheme === t.id ? 'text-sonar-text' : 'text-sonar-dim')}>{t.name.toUpperCase()}</span>
+                    <span className="font-typewriter text-xs text-sonar-dim">{t.description}</span>
+                  </span>
+                </button>
+              ))}
             </div>
-            <Button 
-              variant="outline" 
-              size="sm" 
-              onClick={handleResetAudio}
-              className="hover-lift"
+          </div>
+          <div className="flex flex-wrap items-center gap-5 px-1">
+            <RubberKey className="h-12 text-base" onClick={() => { audioEngine.initialize(); audioEngine.playPreview(); }}>TEST PING</RubberKey>
+            <span className="font-typewriter text-sm text-sonar-dim">Every theme uses the same 3D positioning.</span>
+          </div>
+        </ConsoleModule>
+
+        <ConsoleModule label="HEADPHONE CHECK" className="px-5 sm:px-7 py-6 gap-5">
+          <p className="m-0 font-typewriter text-sm text-sonar-dim">Each key plays one echo from that direction. If LEFT sounds right, swap your earcups.</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 px-1">
+            {CHECKS.map(({ key, step }) => (
+              <RubberKey key={key} className="h-12 text-sm sm:text-base px-2 gap-2" onClick={() => playCheck(key, step)}>
+                <StatusLamp color={heard.includes(key) ? 'green' : 'off'} size={9} />{key}
+              </RubberKey>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-5 px-1">
+            <RubberKey className="h-12 text-base" onClick={playAll}>PLAY ALL</RubberKey>
+            <span className="font-typewriter text-sm text-sonar-dim">{heard.length}/{CHECKS.length} heard</span>
+          </div>
+        </ConsoleModule>
+
+        <ConsoleModule label="DISPLAY" className="px-5 sm:px-7 py-6">
+          <div className="flex flex-wrap items-center gap-8">
+            <ThrowSwitch
+              label="Motion"
+              value={reduceMotion ? 'still' : 'motion'}
+              up={{ value: 'motion', label: 'MOTION' }}
+              down={{ value: 'still', label: 'STILL' }}
+              onChange={(v) => setReduceMotion(v === 'still')}
+            />
+            <div className="flex flex-col gap-2 font-typewriter text-sm text-sonar-dim max-w-sm">
+              <span>STILL turns off the scan band, ping ripples, sonar rings and confetti.</span>
+              <span>Your system's reduce-motion setting is always respected.</span>
+            </div>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-3" aria-label="Keyboard shortcuts">
+            {SHORTCUTS.map(([k, what]) => (
+              <span key={k} className="flex items-center gap-2"><kbd className="sonar-dymo !rotate-0">{k}</kbd><span className="font-label text-xs tracking-[0.12em] text-sonar-dim">{what}</span></span>
+            ))}
+          </div>
+        </ConsoleModule>
+
+        <ConsoleModule label="CODES · LOGS" className="px-5 sm:px-7 py-6 gap-5">
+          <form className="flex gap-3" onSubmit={(e) => { e.preventDefault(); submitCode(); }}>
+            <label className="sr-only" htmlFor="code-entry">Cheat code</label>
+            <input
+              id="code-entry"
+              value={codeInput}
+              onChange={(e) => setCodeInput(e.target.value)}
+              placeholder="ENTER CODE"
+              autoComplete="off"
+              spellCheck={false}
+              className="flex-1 min-w-0 h-12 rounded bg-[#070707] px-4 font-label text-base tracking-[0.18em] uppercase sonar-phosphor-text placeholder:text-sonar-phosphor/40 border-0 outline-none focus-visible:ring-2 focus-visible:ring-sonar-amber"
+              style={{ boxShadow: 'inset 0 2px 6px rgba(0,0,0,1)' }}
+            />
+            <RubberKey type="submit" className="h-12 text-base" disabled={!codeInput.trim()}>ENTER</RubberKey>
+          </form>
+          {activeCheats.length > 0 && (
+            <div className="flex flex-wrap gap-3">
+              {activeCheats.map(c => (
+                <button key={c.code} type="button" onClick={() => { deactivateCheat(c.code); setActiveCheats(getActiveCheats()); }} className="sonar-dymo !rotate-0 border-0 cursor-pointer" aria-label={`Turn off ${c.name}`}>
+                  {c.special ? 'CODE BOOK' : c.code} ✕
+                </button>
+              ))}
+              {isCheatActive(KONAMI) && <RubberKey className="h-10 text-sm" onClick={() => setShowCodeBook(true)}>OPEN CODE BOOK</RubberKey>}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-5 pt-2">
+            <button
+              type="button"
+              onClick={reset}
+              onBlur={() => setResetArmed(false)}
+              aria-label={resetArmed ? 'Confirm: wipe all progress and the logbook' : 'Reset progress (click twice)'}
+              className="relative w-[150px] h-[72px] rounded-md border-0 p-0 cursor-pointer flex-none"
+              style={{ background: 'repeating-linear-gradient(45deg, #C8A21E 0 12px, #151515 12px 24px)' }}
             >
-              <RotateCcw className="w-4 h-4 mr-2" />
-              Reset
-            </Button>
+              <span
+                className="absolute inset-x-3 top-2.5 bottom-2.5 rounded flex items-center justify-center font-stencil font-bold text-[15px] tracking-[0.14em] text-[#FFF1EC] transition-transform duration-150"
+                style={{
+                  background: resetArmed ? 'radial-gradient(ellipse at 50% 45%, #FF6A50, #A82A1C 60%, #4A1208)' : 'linear-gradient(180deg, rgba(255,80,60,0.55), rgba(140,20,10,0.75))',
+                  border: '2px solid rgba(255,200,190,0.4)',
+                  transform: resetArmed ? 'none' : 'perspective(200px) rotateX(18deg)',
+                  boxShadow: resetArmed ? '0 0 16px rgba(255,90,60,0.7)' : 'none',
+                }}
+              >
+                {resetArmed ? 'CONFIRM' : 'RESET'}
+              </span>
+            </button>
+            <span className="font-typewriter text-sm text-sonar-dim max-w-xs">
+              {resetArmed ? 'Guard is up. Press again to wipe campaign progress and the logbook. Settings stay.' : 'Wipes campaign progress and the logbook. Press once to lift the guard.'}
+            </span>
           </div>
-          
-          <div className="flat-card space-y-4">
-            <div className="flex items-center justify-between">
-              <Label className="flex items-center gap-2 text-base">
-                <Volume2 className="w-4 h-4" />
-                Volume
-              </Label>
-              <span className="text-heading-3 font-mono">{volume[0]}%</span>
-            </div>
-            <Slider value={volume} onValueChange={setVolume} min={0} max={100} step={5} className="w-full" />
-            
-            <Button 
-              variant="outline" 
-              size="sm" 
-              onClick={() => {
-                audioEngine.initialize();
-                audioEngine.playPreview();
-                toast.success('Playing test sound', {
-                  description: `Testing at ${volume[0]}% volume`
-                });
-              }}
-              className="w-full hover-lift"
-            >
-              <Volume2 className="w-4 h-4 mr-2" />
-              Test Volume
-            </Button>
-          </div>
-
-          <div className="flat-card space-y-4">
-            <div>
-              <Label className="text-base">Sound Theme</Label>
-              <p className="text-xs text-muted-foreground mt-1">
-                All themes use the same <strong>binaural 3D positioning</strong>. Choose based on your preferred sound character.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {AUDIO_THEMES.map(t => <div key={t.id} className={`relative p-3 rounded-xl border-2 transition-all ${audioTheme === t.id ? 'border-primary bg-primary/10' : 'border-border hover:border-foreground/20'}`}>
-                  <button onClick={() => setAudioTheme(t.id)} className="w-full text-left pr-10">
-                    <p className="text-small font-semibold">{t.name}</p>
-                    <p className="text-tiny text-muted-foreground">{t.description}</p>
-                  </button>
-                  
-                  {/* Preview button */}
-                  <button onClick={e => {
-                e.stopPropagation();
-                audioEngine.initialize();
-                audioEngine.playPreview(t.id);
-              }} className="absolute top-2 right-2 w-8 h-8 rounded-lg bg-primary/20 hover:bg-primary/40 flex items-center justify-center text-primary transition-all hover-lift" aria-label={`Preview ${t.name}`}>
-                    <Volume2 className="w-4 h-4" />
-                  </button>
-                </div>)}
-            </div>
-          </div>
-        </section>
-
-        {/* Audio Setup Guide */}
-        <section className="space-y-4">
-          <div>
-            <h2 className="text-heading-3 mb-2 flex items-center gap-2">
-              <Headphones className="w-5 h-5" />
-              Audio Setup Guide
-            </h2>
-            <p className="text-small text-muted-foreground">
-              Optimize your audio experience for true binaural 3D sound. After setup, complete the setup tests below to verify everything works correctly.
-            </p>
-          </div>
-          
-          <div className="space-y-3">
-            {/* Headphones Required */}
-            <div className="flex items-start gap-3 p-4 bg-primary/10 rounded-lg border border-primary/20">
-              <span className="text-2xl">✅</span>
-              <div>
-                <p className="font-semibold text-primary mb-1">Use Headphones (Required)</p>
-                <p className="text-xs text-muted-foreground">
-                  This game uses <strong>binaural 3D audio with HRTF</strong> to create realistic spatial positioning. 
-                  Regular stereo headphones or earbuds work perfectly. Speakers will not provide the 3D audio effect.
-                </p>
-              </div>
-            </div>
-            
-            {/* Disable System Spatial Audio */}
-            <div className="flex items-start gap-3 p-4 bg-destructive/10 rounded-lg border border-destructive/20">
-              <span className="text-2xl">⚠️</span>
-              <div>
-                <p className="font-semibold text-destructive mb-1">Disable System Spatial Audio Features</p>
-                <p className="text-xs text-muted-foreground mb-2">
-                  Turn off Windows Sonic, Dolby Atmos, or Apple Spatial Audio. These features are designed 
-                  for surround sound content and will interfere with the game's precise directional cues.
-                </p>
-                <div className="space-y-2 text-xs text-muted-foreground bg-background/50 rounded p-3">
-                  <div>
-                    <p className="font-semibold text-foreground">Windows:</p>
-                    <p className="font-mono text-[10px] leading-relaxed">
-                      Settings → System → Sound → [Your Device] → Properties → Set Spatial Sound to "Off"
-                    </p>
-                  </div>
-                  <div className="border-t border-border/50 pt-2">
-                    <p className="font-semibold text-foreground">Mac/iOS with AirPods:</p>
-                    <p className="font-mono text-[10px] leading-relaxed">
-                      Control Center → Click AirPods → Set Spatial Audio to "Off"
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-            
-            {/* Quiet Environment */}
-            <div className="flex items-start gap-3 p-4 bg-muted/50 rounded-lg border border-border">
-              <span className="text-2xl">🤫</span>
-              <div>
-                <p className="font-semibold mb-1">Play in a Quiet Environment</p>
-                <p className="text-xs text-muted-foreground">
-                  Binaural audio relies on subtle cues. Background noise can mask important directional 
-                  information. Find a quiet space for the best experience.
-                </p>
-              </div>
-            </div>
-            
-            {/* Volume Sweet Spot */}
-          <div className="flex items-start gap-3 p-4 bg-muted/50 rounded-lg border border-border">
-            <Volume2 className="w-6 h-6 text-primary flex-shrink-0 mt-1" />
-            <div>
-                <p className="font-semibold mb-1">Find Your Volume Sweet Spot</p>
-                <p className="text-xs text-muted-foreground">
-                  Adjust the volume slider at the top of this page to a comfortable level. You should hear pitch changes, 
-                  stereo positioning, and subtle distance variations clearly without straining.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Audio Setup Tests */}
-        <section className="space-y-4">
-          <div>
-            <h2 className="text-heading-3 mb-2 flex items-center gap-2">
-              <SettingsIcon className="w-5 h-5" />
-              Audio Setup Tests
-              {allTestsComplete && <CheckCircle2 className="w-5 h-5 text-primary ml-auto" />}
-            </h2>
-            <p className="text-small text-muted-foreground">
-              Verify that binaural 3D audio is working correctly
-            </p>
-          </div>
-          
-          <div className="flat-card space-y-4">
-            <div className="flex items-start gap-3">
-              <Headphones className="w-5 h-5 mt-1 text-primary" />
-              <div className="flex-1 space-y-3">
-                <div>
-                  <p className="text-small font-medium">Test your audio setup</p>
-                  <p className="text-tiny text-muted-foreground">
-                    Verify that binaural 3D audio is working correctly with your headphones
-                  </p>
-                </div>
-
-                <div className="grid gap-2">
-                  <Button variant="outline" size="sm" onClick={() => runCalibrationTest('leftRight')} className="justify-start">
-                    {calibrationTests.leftRight && <CheckCircle2 className="w-4 h-4 mr-2 text-primary" />}
-                    <span className="flex-1 text-left">Left/Right Channel Test</span>
-                  </Button>
-
-                  <Button variant="outline" size="sm" onClick={() => runCalibrationTest('distance')} className="justify-start">
-                    {calibrationTests.distance && <CheckCircle2 className="w-4 h-4 mr-2 text-primary" />}
-                    <span className="flex-1 text-left">Distance Test (Volume)</span>
-                  </Button>
-
-                  <Button variant="outline" size="sm" onClick={() => runCalibrationTest('pitch')} className="justify-start">
-                    {calibrationTests.pitch && <CheckCircle2 className="w-4 h-4 mr-2 text-primary" />}
-                    <span className="flex-1 text-left">Vertical Position (Pitch)</span>
-                  </Button>
-
-                  <Button variant="outline" size="sm" onClick={() => runCalibrationTest('spatial3D')} className="justify-start">
-                    {calibrationTests.spatial3D && <CheckCircle2 className="w-4 h-4 mr-2 text-primary" />}
-                    <span className="flex-1 text-left">3D Positioning Test</span>
-                    <span className="ml-auto text-xs text-muted-foreground hidden sm:inline">
-                      Diagonals, Above, Below
-                    </span>
-                  </Button>
-                </div>
-
-                {allTestsComplete && <div className="p-3 rounded-lg bg-primary/10 border border-primary/20">
-                    <p className="text-small text-primary font-medium">
-                      ✓ All tests complete! Your audio is calibrated.
-                    </p>
-                  </div>}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Appearance */}
-        <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-heading-3 mb-2 flex items-center gap-2">
-                <Palette className="w-5 h-5" />
-                Appearance
-              </h2>
-              <p className="text-small text-muted-foreground">
-                Customize visual theme and motion preferences
-              </p>
-            </div>
-            <Button 
-              variant="outline" 
-              size="sm" 
-              onClick={handleResetAppearance}
-              className="hover-lift"
-            >
-              <RotateCcw className="w-4 h-4 mr-2" />
-              Reset
-            </Button>
-          </div>
-          
-          <div className="flat-card flex items-center justify-between">
-            <div className="space-y-1">
-              <Label className="flex items-center gap-2 text-base">
-                {theme === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-                Theme
-              </Label>
-              <p className="text-small text-muted-foreground">
-                {theme === 'dark' ? 'Dark mode' : 'Light mode'}
-              </p>
-            </div>
-            <Switch checked={theme === 'dark'} onCheckedChange={checked => setTheme(checked ? 'dark' : 'light')} />
-          </div>
-
-          <div className="flat-card flex items-center justify-between">
-            <div className="space-y-1">
-              <Label className="text-base">Reduce Motion</Label>
-              <p className="text-small text-muted-foreground">
-                Minimize animations and transitions
-              </p>
-            </div>
-            <Switch checked={reduceMotion} onCheckedChange={setReduceMotion} />
-          </div>
-        </section>
-
-        {/* Keyboard Shortcuts Section */}
-        <section className="space-y-4">
-          <div>
-            <h2 className="text-heading-3 mb-2 flex items-center gap-2">
-              <Code2 className="w-5 h-5" />
-              Keyboard Shortcuts
-            </h2>
-            <p className="text-small text-muted-foreground">
-              Use keyboard shortcuts for faster navigation
-            </p>
-          </div>
-          
-          <div className="flat-card space-y-3">
-            <div className="flex justify-between items-center">
-              <span className="text-sm">Pause/Resume</span>
-              <kbd className="px-2 py-1 bg-muted rounded text-xs font-mono">ESC</kbd>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-sm">Retry Level</span>
-              <kbd className="px-2 py-1 bg-muted rounded text-xs font-mono">R</kbd>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-sm">Next Level</span>
-              <kbd className="px-2 py-1 bg-muted rounded text-xs font-mono">N</kbd>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-sm">Toggle Hint</span>
-              <kbd className="px-2 py-1 bg-muted rounded text-xs font-mono">H</kbd>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-sm">Continue</span>
-              <kbd className="px-2 py-1 bg-muted rounded text-xs font-mono">SPACE</kbd>
-            </div>
-          </div>
-        </section>
-
-        {/* Cheat Codes Section */}
-        <section className="space-y-4">
-          <div>
-            <h2 className="text-heading-3 mb-2 flex items-center gap-2">
-              <Code2 className="w-5 h-5" />
-              Cheat Codes
-            </h2>
-            <p className="text-small text-muted-foreground">Enter codes to modify and expand on your gameplay experience</p>
-          </div>
-
-          <div className="flat-card space-y-4">
-            {/* Code Input */}
-            <div className="flex gap-2">
-              <Input type="text" placeholder="Enter code..." value={cheatCodeInput} onChange={e => setCheatCodeInput(e.target.value.toUpperCase())} onKeyDown={e => {
-              if (e.key === 'Enter') {
-                handleCheatCodeSubmit();
-              }
-            }} className="font-mono flex-1" />
-              <Button onClick={handleCheatCodeSubmit} disabled={!cheatCodeInput.trim()}>
-                Activate
-              </Button>
-            </div>
-
-            {/* Active Cheats Display */}
-            {activeCheats.length > 0 ? <div className="space-y-2">
-                <Label className="text-sm font-semibold">Active Cheats:</Label>
-                {activeCheats.map(cheat => <div key={cheat.code} className={`flex items-center justify-between p-3 rounded-lg border transition-all duration-300 ${
-                  cheat.special 
-                    ? 'bg-gradient-to-r from-primary/10 via-purple-500/10 to-primary/10 border-primary/30 shadow-lg shadow-primary/5'
-                    : 'bg-primary/10 border-primary/20'
-                }`}>
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        {cheat.special && <Sparkles className="w-4 h-4 text-purple-400" />}
-                        <p className="text-sm font-medium text-foreground">{cheat.name}</p>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {cheat.description}
-                      </p>
-                    </div>
-                    
-                    <div className="flex items-center gap-2 shrink-0 ml-2">
-                      {cheat.code === 'UP_UP_DOWN_DOWN_LEFT_RIGHT_LEFT_RIGHT_B_A_START' && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setShowCheatReference(true)}
-                          className="text-xs bg-primary/5 hover:bg-primary/10 border-primary/30"
-                        >
-                          <BookOpen className="w-3 h-3 mr-1" />
-                          View All
-                        </Button>
-                      )}
-                      <Button variant="ghost" size="sm" onClick={() => handleDeactivateCheat(cheat.code)} className="text-xs">
-                        Deactivate
-                      </Button>
-                    </div>
-                  </div>)}
-              </div> : <p className="text-xs text-muted-foreground italic">
-                No active cheats.
-              </p>}
-          </div>
-        </section>
-
+        </ConsoleModule>
       </div>
+      <div className="flex justify-end"><DymoLabel>SETTINGS SAVE AS YOU CHANGE THEM</DymoLabel></div>
 
-      {/* Cheat Reference Dialog */}
-      <CheatReferenceDialog
-        open={showCheatReference}
-        onOpenChange={setShowCheatReference}
-      />
-    </div>;
+      <CheatReferenceDialog open={showCodeBook} onOpenChange={setShowCodeBook} />
+    </ConsolePage>
+  );
 }

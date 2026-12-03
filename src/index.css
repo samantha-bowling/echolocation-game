@@ -126,7 +126,8 @@
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply text-foreground;
+    background: #1b1f1b;
     font-family: 'IBM Plex Mono', monospace;
     font-feature-settings: 'cv11' 1, 'ss01' 1;
     padding-top: var(--safe-area-top);
@@ -513,6 +514,49 @@
     line-height: 1.2;
     mix-blend-mode: multiply;
     filter: url(#sonar-stamp);
+  }
+
+  /* Base buttons (shadcn) mapped onto console hardware */
+  .sonar-btn {
+    border-radius: 4px;
+    padding-inline: 1rem;
+    border: 0;
+  }
+  .sonar-btn-lit {
+    background: radial-gradient(ellipse 80% 70% at 50% 45%, #6fd08a 0%, #2e7a45 55%, #123a20 100%);
+    box-shadow: 0 0 0 3px #5b605c, 0 0 0 4px #1a1c1a, inset 0 0 0 2px #0a2112, inset 0 6px 14px rgba(200, 255, 210, 0.25);
+    color: #efffF2;
+    text-shadow: 0 0 10px rgba(170, 255, 190, 0.9);
+  }
+  .sonar-btn-danger {
+    background: radial-gradient(ellipse 80% 70% at 50% 45%, #e0553f 0%, #a82a1c 55%, #5e130b 100%);
+    box-shadow: 0 0 0 3px #5b605c, 0 0 0 4px #1a1c1a, inset 0 0 0 2px #2a0905;
+    color: #ffe9d8;
+  }
+
+  /* Slide switch and fader cap */
+  .sonar-slide {
+    background: #070707;
+    box-shadow: inset 0 2px 5px rgba(0, 0, 0, 1), 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+  .sonar-slide[data-state='checked'] {
+    box-shadow: inset 0 2px 5px rgba(0, 0, 0, 1), inset 0 0 0 1px rgba(76, 212, 106, 0.55), 0 0 10px rgba(76, 212, 106, 0.25);
+    background: linear-gradient(90deg, rgba(76, 212, 106, 0.28), #070707 70%);
+  }
+  .sonar-slide-cap, .sonar-fader-cap {
+    background: linear-gradient(180deg, #d9dcd6 0%, #8a8e8a 48%, #5a5e5a 52%, #9a9e9a 100%);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  }
+
+  /* Toasts: label-maker strip */
+  .sonar-toast {
+    background: linear-gradient(180deg, #1c1c1c, #0a0a0a) !important;
+    box-shadow: 0 0 0 1px #000, 0 8px 18px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+    border-radius: 3px !important;
+    text-shadow: 0 1px 0 rgba(0, 0, 0, 0.9);
+  }
+  .sonar-toast-alert {
+    background: linear-gradient(180deg, #8a2414, #4a1208) !important;
   }
 
   /* Manila mission folder */

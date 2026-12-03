@@ -1,111 +1,52 @@
 import { useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { getAllCheats } from '@/lib/game/cheats';
-import { Code2, Gamepad2, Sparkles, Bug, Copy, Check, Cat } from 'lucide-react';
 import { toast } from 'sonner';
+import { getAllCheats } from '@/lib/game/cheats';
+import { ConsoleSheet } from '@/components/sonar/ConsoleSheet';
+import { PaperSheet, RubberKey, Stamp } from '@/components/sonar/ConsoleParts';
 
 interface CheatReferenceDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
+/** The code book: every cheat code, typed up, with a copy key. */
 export function CheatReferenceDialog({ open, onOpenChange }: CheatReferenceDialogProps) {
-  const allCheats = getAllCheats();
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
 
-  const handleCopyCode = async (code: string) => {
+  const copy = async (code: string) => {
     try {
       await navigator.clipboard.writeText(code);
-      toast.success('Cheat code copied to clipboard!');
-      setCopiedCode(code);
-      setTimeout(() => setCopiedCode(null), 2000);
-    } catch (err) {
-      toast.error('Failed to copy code');
+      setCopied(code);
+      setTimeout(() => setCopied(null), 2000);
+    } catch {
+      toast.error('Could not copy the code');
     }
-  };
-  
-  const categoryIcons = {
-    progression: Sparkles,
-    gameplay: Gamepad2,
-    debug: Bug,
-    meta: Code2,
-    'easter-egg': Cat,
-  };
-  
-  const categoryColors = {
-    progression: 'bg-purple-500/10 text-purple-600 border-purple-500/20',
-    gameplay: 'bg-blue-500/10 text-blue-600 border-blue-500/20',
-    debug: 'bg-orange-500/10 text-orange-600 border-orange-500/20',
-    meta: 'bg-green-500/10 text-green-600 border-green-500/20',
-    'easter-egg': 'bg-pink-500/10 text-pink-600 border-pink-500/20',
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[80vh]">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-heading-2">
-            <Code2 className="w-6 h-6" />
-            Cheat Code Reference
-          </DialogTitle>
-          <DialogDescription>
-            All available cheat codes for echo)))location. Enter these in the Settings page to activate them.
-          </DialogDescription>
-        </DialogHeader>
-
-        <ScrollArea className="max-h-[60vh] pr-4">
-          <div className="space-y-4">
-            {allCheats.map((cheat) => {
-              const Icon = categoryIcons[cheat.category];
-              const colorClass = categoryColors[cheat.category];
-              
-              return (
-                <div
-                  key={cheat.code}
-                  className="flat-card space-y-3 hover:border-primary/30 transition-colors"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <Icon className="w-4 h-4 text-muted-foreground" />
-                        <h3 className="text-base font-semibold">{cheat.name}</h3>
-                      </div>
-                      <p className="text-sm text-muted-foreground">
-                        {cheat.description}
-                      </p>
-                    </div>
-                    <Badge variant="outline" className={`shrink-0 ${colorClass}`}>
-                      {cheat.category}
-                    </Badge>
-                  </div>
-                  
-                  <div className="pt-2 border-t border-border flex items-center justify-between gap-2">
-                    <code className="text-xs font-mono bg-muted px-2 py-1 rounded flex-1 overflow-x-auto">
-                      {cheat.code}
-                    </code>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleCopyCode(cheat.code)}
-                      className="shrink-0"
-                      aria-label="Copy cheat code"
-                    >
-                      {copiedCode === cheat.code ? (
-                        <Check className="w-4 h-4 text-green-500" />
-                      ) : (
-                        <Copy className="w-4 h-4" />
-                      )}
-                    </Button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </ScrollArea>
-      </DialogContent>
-    </Dialog>
+    <ConsoleSheet open={open} onOpenChange={onOpenChange} title="Code book" className="max-w-[680px]">
+      <PaperSheet className="px-6 py-8 sm:px-10 sm:py-10 text-[16px] leading-7" aria-label="Code book">
+        <Stamp className="absolute right-6 top-6 text-base" rotate={8}>CLASSIFIED</Stamp>
+        <div style={{ filter: 'url(#sonar-ink)' }}>
+          <div className="text-[13px] tracking-[0.2em] pr-32">CODE BOOK</div>
+          <h2 className="mt-2 mb-0 font-stencil font-bold text-3xl sm:text-4xl">EVERY CODE ON FILE</h2>
+          <p className="mt-3 mb-0">Type any of these into Settings → Codes.</p>
+        </div>
+        <ul className="mt-6 mb-0 pl-0 list-none flex flex-col gap-5">
+          {getAllCheats().map(c => (
+            <li key={c.code} className="border-t border-dashed border-sonar-ink/40 pt-4">
+              <div style={{ filter: 'url(#sonar-ink)' }}>
+                <div className="font-stencil font-bold text-lg tracking-[0.06em]">{c.name.toUpperCase()} <span className="font-typewriter font-normal text-xs tracking-[0.16em] opacity-70">· {c.category.toUpperCase()}</span></div>
+                <div className="text-[15px]">{c.description}</div>
+              </div>
+              <div className="mt-2 flex items-center gap-3">
+                <code className="flex-1 min-w-0 overflow-x-auto rounded bg-[#070707] px-3 py-2 font-label text-xs tracking-[0.12em] sonar-phosphor-text">{c.code}</code>
+                <RubberKey className="h-10 text-sm px-4" onClick={() => copy(c.code)} aria-label={`Copy ${c.name} code`}>{copied === c.code ? 'COPIED' : 'COPY'}</RubberKey>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </PaperSheet>
+    </ConsoleSheet>
   );
 }
