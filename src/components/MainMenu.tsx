@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useTheme } from 'next-themes';
 import { isTutorialCompleted } from '@/lib/game/tutorial';
 import { getChapterConfig } from '@/lib/game/chapters';
 import { getDifficultyPreference, setDifficultyPreference } from '@/lib/game/chapterStats';
@@ -62,7 +61,6 @@ function MenuScope({ whiskers }: { whiskers: string | null }) {
 
 export function MainMenu() {
   const navigate = useNavigate();
-  const { resolvedTheme } = useTheme();
   const [savedRun] = useState(loadSavedRun);
   const [difficulty, setDifficulty] = useState<'normal' | 'challenge'>(getDifficultyPreference);
   const [tutorialDone] = useState(isTutorialCompleted);
@@ -86,11 +84,12 @@ export function MainMenu() {
 
   useEffect(() => {
     if (!whiskersActive) return;
-    fetch(resolvedTheme === 'light' ? '/whiskers.txt' : '/whiskers-invert.txt')
+    // The console is always dark, so the scope always gets the dark-mode art
+    fetch('/whiskers-invert.txt')
       .then(res => res.text())
       .then(setWhiskersArt)
       .catch(() => setWhiskersArt(''));
-  }, [whiskersActive, resolvedTheme]);
+  }, [whiskersActive]);
 
   const changeDifficulty = (next: 'normal' | 'challenge') => {
     setDifficulty(next);
