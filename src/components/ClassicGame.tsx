@@ -172,8 +172,10 @@ export function ClassicGame() {
     },
   });
 
-  const { currentHint } = useHintSystem({
-    enabled: showHint,
+  // Hints are a Normal-mode crutch: Challenge (and the daily) play without them
+  const hintsAllowed = difficulty !== 'challenge';
+  const { currentHint, resetHints } = useHintSystem({
+    enabled: showHint && hintsAllowed,
     pingsUsed,
     totalPings: boonEffects.pings,
     target,
@@ -211,7 +213,8 @@ export function ClassicGame() {
     setScoreResult(null);
     setShowHint(false);
     setHintUsed(false);
-  }, [arenaSize, resetPings, resetTimer, resetPhase]);
+    resetHints();
+  }, [arenaSize, resetPings, resetTimer, resetPhase, resetHints]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (gameState === 'summary') return;
@@ -351,9 +354,17 @@ export function ClassicGame() {
   }, [unfreezeTimer, handleRepositionGuess]);
 
   const handleHintClick = useCallback(() => {
-    if (!showHint) setHintUsed(true);
+    if (!hintsAllowed) return;
     setShowHint(prev => !prev);
-  }, [showHint]);
+  }, [hintsAllowed]);
+
+  // Only charge for a hint once one is actually on the scope; flipping the
+  // switch before it unlocks just shows when it will
+  useEffect(() => {
+    if (showHint && currentHint) setHintUsed(true);
+  }, [showHint, currentHint]);
+  const hintUnlocksAt = Math.max(1, Math.floor(boonEffects.pings * 0.6));
+  const displayedHint = currentHint ?? (showHint ? { type: 'quadrant' as const, message: `Hint unlocks after ${hintUnlocksAt} ping${hintUnlocksAt === 1 ? '' : 's'}` } : null);
 
   const handleSwapBoonClick = useCallback(() => {
     setBoonSelectionContext('mid-game-swap');
@@ -482,7 +493,9 @@ export function ClassicGame() {
             {canSwapBoons && gameState === 'playing' && (
               <RubberKey className="h-11 px-4 text-sm" onClick={handleSwapBoonClick}>CHANGE BOON</RubberKey>
             )}
-            <ToggleSwitch pressed={showHint} onToggle={handleHintClick} label="HINT" ariaLabel={showHint ? 'Hint, on' : 'Hint, off'} />
+            {hintsAllowed && (
+              <ToggleSwitch pressed={showHint} onToggle={handleHintClick} label="HINT" ariaLabel={showHint ? 'Hint, on' : 'Hint, off'} />
+            )}
             <div className="flex flex-col items-center gap-2">
               <RubberKey className="h-11 w-11 px-0" onClick={() => setIsPaused(true)} aria-label="Pause">
                 <span aria-hidden="true" className="flex gap-1"><span className="w-1.5 h-4 bg-sonar-text rounded-sm" /><span className="w-1.5 h-4 bg-sonar-text rounded-sm" /></span>
@@ -506,7 +519,7 @@ export function ClassicGame() {
               gamePhase={gamePhase}
               gameState={gameState}
               showHint={showHint}
-              currentHint={currentHint}
+              currentHint={displayedHint}
               onCanvasClick={handleCanvasClick}
               onPingReplay={handleReplayPing}
               replaysRemaining={replaysRemaining}

@@ -26,7 +26,7 @@ const CHECKS: { key: string; step: CalibrationStep }[] = [
   { key: 'DOWN-RIGHT', step: CALIBRATION_TESTS.spatial3D[1] },
 ];
 
-const SHORTCUTS: [string, string][] = [['ESC', 'HOLD'], ['R', 'RETRY'], ['N', 'NEXT LEVEL'], ['H', 'HINT'], ['SPACE', 'CONTINUE']];
+const SHORTCUTS: [string, string][] = [['ESC', 'HOLD'], ['R', 'RETRY'], ['N', 'NEXT LEVEL'], ['H', 'HINT · NORMAL ONLY'], ['SPACE', 'CONTINUE']];
 
 /** Ship systems: audio, headphone check, display, codes and reset. */
 export function Settings() {
@@ -139,7 +139,7 @@ export function Settings() {
         </ConsoleModule>
 
         <ConsoleModule label="HEADPHONE CHECK" className="px-5 sm:px-7 py-6 gap-5">
-          <p className="m-0 font-typewriter text-sm text-sonar-dim">Each key plays one echo from that direction. If LEFT sounds right, swap your earcups.</p>
+          <p className="m-0 font-typewriter text-sm text-sonar-dim">Each key plays one echo from that direction. If LEFT sounds right, swap your earcups. Hearing nothing on an iPhone? Check the silent switch.</p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 px-1">
             {CHECKS.map(({ key, step }) => (
               <RubberKey key={key} className="h-12 text-sm sm:text-base px-2 gap-2" onClick={() => playCheck(key, step)}>

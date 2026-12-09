@@ -312,16 +312,16 @@ export function CustomMode() {
   };
 
   const handleImportConfig = () => {
-    const decoded = decodeShareCodeToConfig(importCode);
+    const decoded = decodeShareCodeToConfig(importCode.trim());
     if (decoded) {
       loadConfigIntoState(decoded);
       
       setShowImportDialog(false);
       setImportCode('');
       setImportError('');
-      toast({ title: 'Configuration imported successfully!' });
+      toast({ title: 'Setup loaded', description: 'Check it over, then begin the dive.' });
     } else {
-      setImportError('Invalid share code. Please check and try again.');
+      setImportError("That code didn't decode. Copy the whole thing, starting with ECHO-.");
     }
   };
 
@@ -401,7 +401,12 @@ export function CustomMode() {
     <ConsolePage
       title="DIVE PLANNER"
       onBack={() => navigate('/')}
-      right={<RubberKey className="h-12 text-base" onClick={() => navigate('/logbook?tab=custom')}>LOGBOOK</RubberKey>}
+      right={
+        <div className="flex gap-3">
+          <RubberKey className="h-12 text-base" onClick={() => setShowImportDialog(true)}>LOAD CODE</RubberKey>
+          <RubberKey className="h-12 text-base" onClick={() => navigate('/logbook?tab=custom')}>LOGBOOK</RubberKey>
+        </div>
+      }
     >
       <input ref={fileInputRef} type="file" accept=".json" className="hidden" onChange={handleImportSession} />
 
@@ -516,7 +521,7 @@ export function CustomMode() {
                 ))}
               </div>
             </PlannerRow>
-            <PlannerSwitch label="HINTS" checked={hintsEnabled} onChange={setHintsEnabled} />
+            <PlannerSwitch label="HINTS" note={hintsEnabled ? (hintLevel === 'basic' ? 'Which quarter the contact is in' : 'Exact bearing from your last ping') : undefined} checked={hintsEnabled} onChange={setHintsEnabled} />
             {hintsEnabled && (
               <div className="flex gap-2" role="radiogroup" aria-label="Hint detail">
                 <SegmentKey active={hintLevel === 'basic'} onClick={() => setHintLevel('basic')}>BASIC</SegmentKey>
@@ -568,86 +573,49 @@ export function CustomMode() {
         </DialogContent>
       </Dialog>
 
-      {/* Import Dialog */}
-      {showImportDialog && (
-        <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex items-center justify-center p-6">
-          <div className="frosted-modal max-w-md w-full space-y-6 animate-scale-in">
-            <div className="flex items-center justify-between">
-              <h3 className="text-heading-2">Import Configuration</h3>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => {
-                  setShowImportDialog(false);
-                  setImportCode('');
-                  setImportError('');
-                }}
-              >
-                ×
-              </Button>
-            </div>
-            
-            <div className="space-y-3">
-              <p className="text-small text-muted-foreground">
-                Paste a share code to load its configuration:
-              </p>
-              
-              <input
-                type="text"
-                value={importCode}
-                onChange={(e) => {
-                  setImportCode(e.target.value);
-                  setImportError('');
-                }}
-                placeholder="ECHO-xxxxx..."
-                className="w-full px-4 py-3 bg-card border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary font-mono text-tiny"
-              />
-              
-              {importError && (
-                <p className="text-tiny text-destructive">{importError}</p>
-              )}
-            </div>
-            
-            <div className="flex gap-3">
-              <Button
-                variant="secondary"
-                className="flex-1"
-                onClick={() => {
-                  setShowImportDialog(false);
-                  setImportCode('');
-                  setImportError('');
-                }}
-              >
-                Cancel
-              </Button>
-              <Button
-                className="flex-1"
-                onClick={handleImportConfig}
-                disabled={!importCode.trim()}
-              >
-                Import
-              </Button>
-            </div>
+      {/* Load a setup from a share code */}
+      <Dialog open={showImportDialog} onOpenChange={(open) => { setShowImportDialog(open); if (!open) { setImportCode(''); setImportError(''); } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Load Code</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <Label htmlFor="import-code">Paste a share code from a dive log</Label>
+            <Input
+              id="import-code"
+              value={importCode}
+              onChange={(e) => { setImportCode(e.target.value); setImportError(''); }}
+              onKeyDown={(e) => { if (e.key === 'Enter' && importCode.trim()) handleImportConfig(); }}
+              placeholder="ECHO-…"
+              autoComplete="off"
+              spellCheck={false}
+              className="font-label tracking-[0.06em]"
+            />
+            {importError && <p role="alert" className="m-0 font-typewriter text-sm text-sonar-amber">{importError}</p>}
           </div>
-        </div>
-      )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowImportDialog(false)}>Cancel</Button>
+            <Button onClick={handleImportConfig} disabled={!importCode.trim()}>Load Setup</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Share URL Dialog */}
       <Dialog open={showShareDialog} onOpenChange={setShowShareDialog}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Share Game</DialogTitle>
+            <DialogTitle>Share Dive</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-4">
-            <p className="text-small text-muted-foreground">
-              Anyone with this link can import and play your saved game.
+            <p className="m-0 font-typewriter text-sm text-sonar-dim">
+              Anyone with this link can open and play this saved dive.
             </p>
             
             <div className="flex items-center gap-2">
               <Input
                 value={shareUrl}
                 readOnly
-                className="flex-1 font-mono text-tiny"
+                className="flex-1 font-label text-base sm:text-xs tracking-[0.06em]"
                 onClick={(e) => e.currentTarget.select()}
               />
               <Button onClick={handleCopyShareUrl} size="sm">
@@ -655,12 +623,9 @@ export function CustomMode() {
               </Button>
             </div>
             
-            <div className="flat-card bg-warning/10 border-warning/30 p-3">
-              <p className="text-tiny text-warning-foreground flex items-start gap-2">
-                <span className="text-base">⚠️</span>
-                <span>Share link contains your full game state. Only share with trusted people.</span>
-              </p>
-            </div>
+            <p className="m-0 font-typewriter text-sm text-sonar-amber">
+              The link carries this whole save, including any round in progress, so share it only with people you'd hand your logbook to.
+            </p>
           </div>
           <DialogFooter>
             <Button onClick={() => setShowShareDialog(false)}>

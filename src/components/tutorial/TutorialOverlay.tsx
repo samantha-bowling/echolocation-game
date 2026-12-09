@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils';
 export interface TutorialOverlayProps {
   step: TutorialStep;
   onNext: () => void;
+  /** Hold the main button until the scope action for this step is done */
+  nextDisabled?: boolean;
   onPrevious: () => void;
   onStepChange: (step: TutorialStep) => void;
   onSkip: () => void;
@@ -36,7 +38,7 @@ const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '
 
 /** Training coach sheet: sits beside the scope (below it on phones). */
 export function TutorialOverlay({
-  step, onNext, onPrevious, onStepChange, onExitToMenu, onRestartTutorial,
+  step, onNext, nextDisabled = false, onPrevious, onStepChange, onExitToMenu, onRestartTutorial,
   totalSteps = 8, currentStepNumber = 1, demoPingsExperienced = 0, totalDemoPings = 8,
   stepOrder, actualScore, proximity, pingsUsed = 0, totalPings = 6, timeElapsed = 0, className,
 }: TutorialOverlayProps) {
@@ -114,7 +116,7 @@ export function TutorialOverlay({
         ) : (
           <>
             <RubberKey className="h-12 text-sm" onClick={onPrevious} disabled={currentStepNumber === 1}>BACK</RubberKey>
-            <LitButton color="green" width={180} height={56} className="text-lg" onClick={onNext}>{(info.action || 'Next').toUpperCase()}</LitButton>
+            <LitButton color="green" width={180} height={56} className="text-lg" onClick={onNext} disabled={nextDisabled}>{(info.action || 'Next').toUpperCase()}</LitButton>
           </>
         )}
       </div>

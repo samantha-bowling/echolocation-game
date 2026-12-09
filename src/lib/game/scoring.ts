@@ -28,7 +28,7 @@ export const HIT_BONUS = 200;
 export const BULLSEYE_BONUS = 100;
 export const SPARE_PING_BONUS = 30;
 const REPLAY_UNUSED_BONUS = 25;
-const HINT_PENALTY = -100; // Chapters 2-5 only
+const HINT_PENALTY = -150; // Normal, chapters 2-5 only (Challenge has no hints)
 
 /** Challenge mode: up to +150 under 20s, nothing from 20-60s, -3/s after a minute. */
 export const FAST_TIME_SECONDS = 20;

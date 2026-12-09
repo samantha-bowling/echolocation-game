@@ -156,9 +156,8 @@ export function TutorialGame() {
         }));
       }
     } else if (gamePhase === 'placing') {
+      // Mark only; CONFIRM (or the coach sheet's button) moves on to the score
       setFinalGuess(clickPos);
-      // Advance tutorial to scoring after placing guess
-      handleNextStep();
     }
   };
 
@@ -200,6 +199,7 @@ export function TutorialGame() {
     };
     setTutorialState(newState);
     saveTutorialState(newState);
+    if (newStep === 'complete') markTutorialCompleted();
   };
 
   const handlePreviousStep = () => {
@@ -291,6 +291,7 @@ export function TutorialGame() {
     <TutorialOverlay
       step={tutorialState.currentStep}
       onNext={handleNextStep}
+      nextDisabled={tutorialState.currentStep === 'place-guess' && gamePhase !== 'confirming'}
       onPrevious={handlePreviousStep}
       onStepChange={handleStepChange}
       onSkip={handleSkipTutorial}
@@ -372,7 +373,7 @@ export function TutorialGame() {
               </div>
             </BezelFrame>
 
-            {(gamePhase === 'confirming' || (gamePhase === 'pinging' && tutorialState.currentStep === 'place-guess') || gamePhase === 'placing') && (
+            {tutorialState.currentStep === 'place-guess' && (
               <ConsoleModule className="flex-row flex-wrap items-center justify-center gap-5 py-4 px-6 w-full">
                 {gamePhase === 'pinging' && (
                   <LitButton color="red" width={220} height={64} className="text-xl" onClick={handlePlaceFinalGuess}>PLACE GUESS</LitButton>
