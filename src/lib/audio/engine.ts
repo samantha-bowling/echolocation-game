@@ -178,6 +178,16 @@ export class AudioEngine {
       return;
     }
     
+    // iPhones treat web audio as "ambient" by default, so the silent switch
+    // mutes the whole game. Declaring it as playback (Safari 17+) keeps the
+    // pings audible; older versions ignore this and still follow the switch.
+    try {
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+      if (session) session.type = 'playback';
+    } catch {
+      /* not supported: nothing to do */
+    }
+
     this.context = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
     this.masterGain = this.context.createGain();
     this.masterGain.connect(this.context.destination);

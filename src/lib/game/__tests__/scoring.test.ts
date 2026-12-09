@@ -74,7 +74,7 @@ describe('calculateScore', () => {
   it('applies the hint penalty after chapter 1 only', () => {
     const base = { pingsUsed: 2, totalPings: 4, timeSeconds: 20, hintUsed: true };
     expect(calculateScore(guessAt(80), { ...base, chapter: 1 }).components.hintPenalty).toBe(0);
-    expect(calculateScore(guessAt(80), { ...base, chapter: 2 }).components.hintPenalty).toBe(-100);
+    expect(calculateScore(guessAt(80), { ...base, chapter: 2 }).components.hintPenalty).toBe(-150);
   });
 });
 

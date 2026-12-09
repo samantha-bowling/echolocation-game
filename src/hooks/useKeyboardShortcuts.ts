@@ -16,8 +16,12 @@ export function useKeyboardShortcuts(shortcuts: KeyboardShortcuts, enabled: bool
     if (!enabled) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      // Ignore while typing, and leave browser/OS shortcuts alone
+      // Ignore keys something else already handled (e.g. Escape closing a
+      // dialog, which would otherwise re-trigger the pause it just closed),
+      // keys while typing, and browser/OS shortcuts
       if (
+        event.defaultPrevented ||
+        event.repeat ||
         event.target instanceof HTMLInputElement ||
         event.target instanceof HTMLTextAreaElement ||
         (event.target instanceof HTMLElement && event.target.isContentEditable) ||

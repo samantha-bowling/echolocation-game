@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Target } from '@/lib/game/coords';
-import { generateHint, shouldShowHint, Hint } from '@/lib/game/hints';
+import { generateHint, shouldShowHint, Hint, HintLevel } from '@/lib/game/hints';
 import { StoredPing } from './usePingSystem';
 
 export interface HintSystemOptions {
@@ -10,6 +10,8 @@ export interface HintSystemOptions {
   target: Target | null;
   pingHistory: StoredPing[];
   arenaSize?: { width: number; height: number };
+  /** basic = which quarter (default); detailed = exact bearing (Custom only) */
+  level?: HintLevel;
 }
 
 const DEFAULT_ARENA = { width: 800, height: 600 };
@@ -21,6 +23,7 @@ export function useHintSystem({
   target,
   pingHistory,
   arenaSize = DEFAULT_ARENA,
+  level = 'basic',
 }: HintSystemOptions) {
   const [currentHint, setCurrentHint] = useState<Hint | null>(null);
   const [showHint, setShowHint] = useState(false);
@@ -31,20 +34,20 @@ export function useHintSystem({
 
     if (shouldShowHint(pingsUsed, totalPings)) {
       const lastPing = pingHistory[pingHistory.length - 1];
-      const hint = generateHint(lastPing.position, target, arenaSize);
+      const hint = generateHint(lastPing.position, target, arenaSize, level);
       setCurrentHint(hint);
       setShowHint(true);
     }
-  }, [enabled, pingsUsed, totalPings, target, pingHistory, arenaSize]);
+  }, [enabled, pingsUsed, totalPings, target, pingHistory, arenaSize, level]);
 
-  const dismissHint = () => {
+  const dismissHint = useCallback(() => {
     setShowHint(false);
-  };
+  }, []);
 
-  const resetHints = () => {
+  const resetHints = useCallback(() => {
     setCurrentHint(null);
     setShowHint(false);
-  };
+  }, []);
 
   return {
     currentHint,

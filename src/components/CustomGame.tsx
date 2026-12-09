@@ -210,6 +210,7 @@ function CustomGameView({ slotId: activeSlotId, config, resumedSession }: Custom
     target,
     pingHistory,
     arenaSize,
+    level: config.hintLevel,
   });
 
   // Multi-tab synchronization
@@ -854,7 +855,7 @@ function DiveLog({ rounds, totalScore, winsLabel, shareCode, onRetry, onSetup, o
         </PaperSheet>
         <div className="flex-1 min-w-0 flex flex-col gap-6 w-full">
           <ConsoleModule label="SHARE THIS SETUP" className="px-5 py-5 gap-3">
-            <p className="m-0 font-typewriter text-sm text-sonar-dim">Anyone with this code can load the same dive in Custom.</p>
+            <p className="m-0 font-typewriter text-sm text-sonar-dim">Anyone with this code can load this setup in the dive planner (LOAD CODE).</p>
             <div className="flex gap-3">
               <code className="flex-1 min-w-0 break-all rounded bg-[#070707] px-3 py-3 font-label text-xs tracking-[0.06em] sonar-phosphor-text max-h-28 overflow-y-auto" style={{ boxShadow: 'inset 0 2px 6px rgba(0,0,0,1)' }}>{shareCode}</code>
               <RubberKey className="h-12 text-sm" onClick={copy}>{copied ? 'COPIED' : 'COPY'}</RubberKey>

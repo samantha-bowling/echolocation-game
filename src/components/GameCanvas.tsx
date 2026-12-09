@@ -127,7 +127,7 @@ export const GameCanvas = memo(function GameCanvas({
 
       {/* Hint, typed on the scope */}
       {showHint && currentHint && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 max-w-xs px-3 py-2 rounded bg-black/70 border border-sonar-phosphor/40 animate-fade-in pointer-events-none">
+        <div role="status" className="absolute top-4 left-1/2 -translate-x-1/2 z-20 max-w-xs px-3 py-2 rounded bg-black/70 border border-sonar-phosphor/40 animate-fade-in pointer-events-none">
           <div className="flex items-center gap-2 font-crt text-lg sonar-phosphor-text">
             {currentHint.visualCue?.type === 'arrow' && (
               <ArrowRight
@@ -154,6 +154,22 @@ export const GameCanvas = memo(function GameCanvas({
           touchAction: 'manipulation',
         }}
       >
+        {/* Quarter hint: a faint wash over the quarter holding the contact */}
+        {showHint && gameState === 'playing' && currentHint?.visualCue?.type === 'grid' && (
+          <div
+            aria-hidden="true"
+            className="absolute z-[1] pointer-events-none animate-fade-in"
+            style={{
+              width: '50%',
+              height: '50%',
+              left: currentHint.visualCue.data.quadrant.endsWith('left') ? 0 : '50%',
+              top: currentHint.visualCue.data.quadrant.startsWith('upper') ? 0 : '50%',
+              background: 'rgb(var(--sonar-phosphor) / 0.07)',
+              boxShadow: 'inset 0 0 0 1px rgb(var(--sonar-phosphor) / 0.35)',
+            }}
+          />
+        )}
+
         {/* Target movement indicator */}
         {showTargetMovementIndicator && targetMoveCount > 0 && (
           <div className="absolute top-3 right-4 z-10 flex items-center gap-1 font-crt text-lg sonar-phosphor-text opacity-80 pointer-events-none">
@@ -164,7 +180,7 @@ export const GameCanvas = memo(function GameCanvas({
                 style={{ transform: `rotate(${lastDriftAngle + 90}deg)` }}
               />
             )}
-            TARGET MOVED {targetMoveCount}X
+            CONTACT MOVED {targetMoveCount}X
           </div>
         )}
 
